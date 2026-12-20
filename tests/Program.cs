@@ -3,6 +3,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 int checks=0;
+AppraiserTests.Run(); RestockShopTests.Run();
 void Check(bool pass,string reason)
 {
     if(!pass)throw new InvalidOperationException(reason);
@@ -82,6 +83,27 @@ Check(!t.Observe(0,3999,null)&&t.Observe(0,4000,null)&&t.Earned==150,"Verify one
 Check(data.Appraisals[0].Reward(49)==0&&data.Appraisals[0].Reward(50)==75&&data.Appraisals[0].Reward(100)==100,"Tier boundaries");
 s.Wallet[33913]=3750;
 JObject Ask(object q)=>JObject.Parse(f.Handle(JsonConvert.SerializeObject(q)));
+{
+    const uint npc=1013396, shop=3866626;
+    var delivery=new Receipt{Id=Guid.NewGuid(),Item=804,Requested=1,Currency=33913,TurnIn=true,
+        Shop=shop,Npc=npc,ExpectedHeld=1,MinRating=50,Workshop=true};
+    var row=data.Appraisals.First(a=>a.Item==804) with {Shop=shop};
+    data.Appraisals.Add(row);
+    var route=Ask(new{Op="deliveryInfo",Item=804});
+    Check((int?)route["Cap"]==4000 && (int?)route["Npc"]==npc && (int?)route["Rows"]![0]!["Shop"]==shop,"Appraiser and scrip wallet preflight");
+    s.Ratings[805]=[150];
+    Check(Feature.ValidAutomaticOrder(delivery,data,s) && Policy.Check(delivery,data,s,j,null)==null &&
+        Policy.CanSubmitAppraisal(delivery,data,s),"Exact automatic order can coexist with a different collectable");
+    delivery.ExpectedHeld++;
+    Check(!Feature.ValidAutomaticOrder(delivery,data,s) && !Policy.CanSubmitAppraisal(delivery,data,s),"No authority over extra copies");
+    delivery.ExpectedHeld--;
+    delivery.Npc++;
+    Check(!Feature.ValidAutomaticOrder(delivery,data,s),"Mismatched vendor refused");
+    Check((string?)Ask(new{Op="deliver",delivery.Id,Item=804,Currency=33913,Shop=shop,Npc=npc,ExpectedHeld=1,MinRating=50,Quantity=1})["Status"]=="Failed" && f.inFlight==null,
+        "No live approval means no delivery");
+    data.Appraisals.Remove(row);
+    s.Ratings.Remove(805);
+}
 var key=Guid.NewGuid();
 var request=new { Op="buy",Id=key,Item=900,Shop=4,Currency=33913,Limit=500,Quantity=1 };
 Check((int?)Ask(new{Op="search",Item=900})["Rows"]![0]!["Cost"]==500,"Search returns exact item, vendor and price");

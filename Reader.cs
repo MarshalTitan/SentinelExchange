@@ -174,45 +174,52 @@ internal sealed partial class Feature
         AtkValueType.Int=>v.Int, AtkValueType.UInt when v.UInt<=int.MaxValue=>(int)v.UInt,_=>-1
     };
 
-    private unsafe bool Appraiser(Receipt r,bool submit)
+    private unsafe AtkUnitBase* AppraisalWindow(Receipt r)
     {
         if(!CanStart || gui==null || !Policy.CanSubmitAppraisal(r,db,stock) ||
             gui.GetAddonByName("SelectYesno").IsVisible || gui.GetAddonByName("InputNumeric").IsVisible ||
-            gui.GetAddonByName("SelectString").IsVisible)return false;
-        var events=EventFramework.Instance();
-        if(events==null)return false;
-        var shop=events->GetEventHandlerById(r.Shop);
-        if(shop==null || shop->EventGameObject==null || shop->GetEventId().Id!=r.Shop)return false;
+            gui.GetAddonByName("SelectString").IsVisible || gui.GetAddonByName("Talk").IsVisible ||
+            gui.GetAddonByName("SelectIconString").IsVisible || gui.GetAddonByName("ContentsFinderConfirm").IsVisible)
+            return null;
         var window=gui.GetAddonByName<AtkUnitBase>("CollectablesShop");
-        if(window==null || !window->IsReady||!window->IsVisible)return false;
+        if(window==null || !window->IsReady||!window->IsVisible || !MatchingAppraiser(r))return null;
+        var cm=CurrencyManager.Instance();
+        if(cm==null||!cm->HasItem(r.Currency)||!cm->IsItemLimited(r.Currency)||
+            cm->GetItemCount(r.Currency)!=r.Funds||cm->GetItemMaxCount(r.Currency)!=r.Cap)return null;
+        return window;
+    }
+    private static unsafe AppraisalRows ReadAppraisalRows(AtkUnitBase* window,string name)
+    {
         var node=window->GetNodeById(28);
-        if(node==null || node->Type!=(NodeType)1028)return false;
+        if(node==null || node->Type!=(NodeType)1028)return default;
         var tree=node->GetAsAtkComponentTreeList();
-        if(tree==null||tree->Items.Count is <=0 or >512 || tree->SelectedItemIndex<0||
-           tree->SelectedItemIndex>=tree->GetItemCount()||tree->GetItemDisabledState(tree->SelectedItemIndex))return false;
-        var selected=tree->GetItemRenderer(tree->SelectedItemIndex);
-        if(selected==null)return false;
-        var matches=0;
+        if(tree==null || tree->LayoutRefreshPending || tree->Items.Count is <=0 or >512)return default;
+        var current=tree->SelectedItemIndex;
+        var selected=current>=0 && current<tree->GetItemCount() && !tree->GetItemDisabledState(current)
+            ? tree->GetItemRenderer(current) : null;
+        var matches=new AppraisalRows(name.Trim());
         for(int i=0; i<tree->Items.Count; i++)
         {
             var entry=tree->Items[i].Value;
-            if(entry==null||entry->Renderer!=selected)continue;
-            if(entry->IsHidden || entry->UIntValues.Count==0||entry->StringValues.Count<1||entry->StringValues[0].Value==null ||
-                entry->Type is TreeListItemType.Group or TreeListItemType.SectionHeader)return false;
+            if(entry==null)continue;
+            if(entry->UIntValues.Count==0)return default;
+            if(AppraisalRows.Header(entry->UIntValues[0]))continue;
+            if(entry->StringValues.Count<1 || entry->StringValues[0].Value==null)return default;
             var label=Dalamud.Game.Text.SeStringHandling.SeString.Parse(entry->StringValues[0].Value).TextValue.Trim();
-            if(!string.Equals(db.Name(r.Item).Trim(),label,StringComparison.Ordinal))return false;
-            matches++;
+            matches.Observe(label,selected!=null && entry->Renderer==selected && !entry->IsHidden,
+                (entry->State & TreeListItemState.Disabled)!=0);
         }
-        var cm=CurrencyManager.Instance();
-        if(matches!=1||cm==null||!cm->HasItem(r.Currency)||!cm->IsItemLimited(r.Currency)||
-            cm->GetItemCount(r.Currency)!=r.Funds||cm->GetItemMaxCount(r.Currency)!=r.Cap)return false;
+        return matches;
+    }
+    private unsafe bool Appraiser(Receipt r,bool submit)
+    {
+        var window=AppraisalWindow(r);
+        if(window==null || !ReadAppraisalRows(window,db.Name(r.Item)).Selected)return false;
         if(submit)
         {
-            // Submit the already selected item only. Never select a tab or acknowledge a prompt.
-            AtkValue* args=stackalloc AtkValue[2];
-            args[0]=new(){Type=AtkValueType.Int,Int=15};
-            args[1]=new(){Type=AtkValueType.UInt,UInt=0};
-            window->FireCallback(2,args,true);
+            // Only Submit reaches this path, after persisting the pending receipt.
+            if(!r.Issued || r.Status!="TurningIn" || !lease.IsHeld)return false;
+            AppraisalCallback(window,15,0,true);
         }
         return true;
     }

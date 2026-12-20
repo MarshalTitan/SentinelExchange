@@ -137,7 +137,7 @@ internal sealed partial class Feature
         c.Text(r.Message,4,484,21,c.Width-10,Ink,true);
         c.Text(pendingInfo!=""?pendingInfo:waiting?"Open the vendor first. Manual verification watches one transaction.":"Do not repeat the purchase. Check the native window.",4,521,18,c.Width-10,Gold);
         float w=(c.Width-20)/3;
-        if(waiting)
+        if(waiting && !r.Delivery && !r.Restock)
         {
             if((r.TurnIn||o!=null&&(o.Gil||db.Scrips.Contains(r.Currency)))&&c.Button("go","Submit once",0,561,w,44,color:Mint))Submit(r,true);
             if(c.Button("watch","Verify manual",w+10,561,w,44))Submit(r,false);
@@ -214,7 +214,7 @@ internal sealed partial class Feature
         c.Text("Purchase confirmation",15,414,21,c.Width-244,Ink,true);
         if(c.Button("each",j.ReviewEach?"Each purchase":"Approve list",c.Width-205,393,192,42,color:j.ReviewEach?Mint:Gold))
         {j.ReviewEach=!j.ReviewEach;listPrompt=0;Changed();}
-        c.Text("List approval applies once at a single open vendor. Workshop requests always require review.",14,474,18,c.Width-30,Silver);
+        c.Text("Workshop automation requires a live order and explicit list approval for scrip spending.",14,474,18,c.Width-30,Silver);
         End(c,506);
     }
     private long peersAt;

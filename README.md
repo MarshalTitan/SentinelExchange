@@ -14,14 +14,31 @@ Install **Sentinel Exchange** from the [Sentinel Dalamud repository](https://raw
 1. Add a single-payment offer to a shopping list. Set the number of **items**, a cumulative spending limit, and the amount to keep in your wallet. A one-time order subtracts previously verified purchases. Maintain stock subtracts the current bag count. Partial spending requires explicitly enabling the option. Quantities must match the vendor's bundle size.
 2. Visit the vendor and open the relevant shop tab yourself. Choose **Review** and check the exact quote. **Submit once** can request a single native purchase at a matching ordinary gil shop or a supported scrip exchange. It requires an unambiguous live row, one item per unit, sufficient space and an exact payment. It never accepts a separate game prompt. Confirm any required prompt yourself after reading it.
 3. **Verify manual** starts a 45-second observation window. Make exactly one matching transaction in game. This mode only compares the inventory and currency changes. Avoid moving items or spending currency elsewhere during verification.
-4. Every purchase requires review by default. To authorize a list at one vendor, change **Settings → Purchase confirmation** to **Approve list**, then review and approve that specific run. The plugin checks each enabled outstanding row again, in order, and attempts at most one transaction per row. A changed vendor, unavailable row, insufficient funds or missing receipt stops the run. A new run requires new approval. Workshop requests always need individual review.
+4. Every purchase requires review by default. To authorize a list at one vendor, change **Settings → Purchase confirmation** to **Approve list**, then review and approve that specific run. The plugin checks each enabled outstanding row again, in order, and attempts at most one transaction per row. A changed vendor, unavailable row, insufficient funds or missing receipt stops the run. A new run requires new approval. Ordinary Workshop purchase and turn-in requests still need individual review. Automatic delivery uses separate permissions in Workshop.
 5. **History** records the actual item and payment changes. Use `/sexchange stop` to cancel a request and stop the list. This cannot withdraw an action already sent to the game. Cancel any remaining game dialog separately. An interrupted delivery blocks the same item until you check the game balances and acknowledge the entry in History. Check list totals before ordering again.
 
 ## Appraisals and Workshop
 
 Open **Appraisals** to compare collectability thresholds, payouts, carried items and available scrip capacity. All applicable carried tiers must fit under a known cap. The appraiser must be open. For **Submit once**, select the exact item in the game first. Native submission additionally requires an exact localized selection, a matching appraiser event and only eligible copies of this one collectable type in the four bags. If these checks fail, review the item and use **Verify manual**. Each receipt requires one less item and a matching positive scrip gain. No items are discarded.
 
-The client supplies the catalog through Lumina sheets for gil, special, Grand Company and collectable shops. The currency manager and inventory supply balances. Shop and unlock details vary by client version. Missing mappings, dynamic or special-event stock, incomplete NPC routes and unknown currency caps may restrict coverage. HQ inputs, compound costs and multi-reward bundles are for reference. There is no automatic movement or NPC menu navigation. Native vendor and appraiser behavior requires validation in game after API or game updates.
+The client supplies the catalog through Lumina sheets for gil, special, Grand Company and collectable shops. The currency manager and inventory supply balances. Shop and unlock details vary by client version. Missing mappings, dynamic or special-event stock, incomplete NPC routes and unknown currency caps may restrict coverage. HQ inputs, compound costs and multi-reward bundles are for reference. Standalone Exchange leaves travel and NPC menu navigation to you. Native vendor and appraiser behavior requires validation in game after API or game updates.
+
+### Automatic deliveries with Workshop
+
+**Exchange 0.1.0.1 and Workshop 0.1.0.2** support supervised collectable deliveries at Revenant’s Toll in Mor Dhona. Exchange remains usable on its own. Workshop handles travel, NPC interaction and the return to the inn. Exchange selects the approved row in the open shop and verifies each receipt.
+
+1. Complete **Inscrutable Tastes**, attune to Revenant’s Toll and load Exchange, Lifestream and vnavmesh. Check the item and payout in **Appraisals**. Move any pre-existing copies of that collectable out of your main bags before starting a fresh order.
+2. In Workshop, set **Gather + craft turn-ins** to **Until scrip cap** for a fixed-quantity collectable order and choose **Gather + craft**. For a scrip farming profile, enable **Automatic turn-ins in Mor Dhona** instead. Check your free-slot reserve. Workshop makes a trip when the next yield would use reserved space and again for the final batch. **Keep in bags** leaves ordinary crafted orders out of this flow. Travel may cost gil.
+3. Exchange checks the NPC, item, carried count, minimum collectability and available scrip capacity. Every carried copy of the target must qualify. Other collectable types can stay in your bags during automatic delivery. Exchange submits one copy at a time and verifies both the item loss and the actual scrip gain. Workshop can resume crafting after the outstanding batch is verified.
+4. **Automatic spending is optional.** If the next payout could overflow, Workshop waits for room. Spend scrips yourself and close the shop to continue, or configure an approved reward before starting.
+
+To enable spending, choose **Rewards** in Workshop and pick a supported item for the same scrip currency. Set **Quantity**, **Total spend limit** and **Minimum balance**, then enable **Authorize this shopping entry** and **Allow automatic scrip purchases**. Choose **Spend ·** followed by the list name in **Gather + craft turn-ins**. For a profile, select the list and enable **Spend scrips on approved rewards in this list**.
+
+Choose **Avoid cap** to make room before overflow. A trigger set for the end of a batch cannot help if you reach the cap sooner. Existing scrips above the reserve can be spent. The spending limit applies across runs.
+
+Automatic purchases are limited to an exact, single-price scrip offer at the nearby Scrip Exchange. Each unit must yield one stackable, non-unique item with no unlock action. HQ offers and bundles are excluded. A transaction can buy 1–99 items. Larger targets require **Allow partial purchases**. Leave space for the reward and respect the free-slot setting in Exchange. A locked tab, changed price or insufficient room can stop the purchase.
+
+Exchange can confirm only a new item exchange dialog opened directly by the approved purchase at the matching shop. It leaves delayed, unrelated or unverified prompts and generic yes/no questions to you. Check the quantity, price and item before confirming anything manually. If the operation times out or is interrupted, stop Workshop, check the bag and wallet changes against **History** in Exchange and inspect the pending receipt in Workshop’s **Shopping lists** before restarting. Never submit the same purchase or hand-in again while the first is unresolved.
 
 ## Local APIs
 
@@ -31,12 +48,17 @@ The client supplies the catalog through Lumina sheets for gil, special, Grand Co
 
 | Op | Inputs | Result |
 | --- | --- | --- |
-| search | Optional Item, Search, Shop, Currency, Territory, Offset | Total and Rows with single-payment offers, vendor identity, location, Cost, Yield, Held, Owned, Balance and Cap |
+| search | Optional Item, Search, Shop, Currency, Territory, Offset, RestockOnly | Total and Rows with single-payment offers, vendor identity, location, Cost, Yield, Held, Owned, Balance and Cap. RestockOnly filters for supported Mor Dhona rewards and reports AutoBuy eligibility |
 | appraisals | Item | Rows with Shop, Currency, Low, Mid, High, First, Second and Third |
+| deliveryInfo | Item | Verified Mor Dhona appraisal route, NPC, currency, tiers, balance and cap, or Loading or Failed |
 | balance | Currency | Balance and nullable Cap |
 | buy | Unique GUID Id, Item, Currency, Shop, Quantity, exact total Limit, optional Reserve | Pending review or refusal |
 | turnin | Unique GUID Id, Item, Currency, Shop, Quantity of 1, optional MinRating | Pending review or refusal |
+| deliver | Unique GUID Id, Item, Currency, Shop, Npc, ExpectedHeld, Quantity of 1, MinRating | One automatic appraisal on a matching active Workshop order |
+| restock | Unique GUID Id, Item, Currency, Shop, Npc, ExpectedHeld, Quantity, exact total Limit, Reserve | One automatic reward purchase on a matching active Workshop order |
 | status, cancel | Existing GUID Id | Current or terminal receipt |
+
+The `deliver` and `restock` operations require live approval through `Sentinel.SentinelWorkshop.ApproveExchange.v1`. Exchange sends the transaction ID, item, shop, NPC, currency, direction, held count, quantity, rating, reserve and payment limit as JSON and requires a positive boolean response. A lookup, old receipt or general list approval grants no automatic permission. The automatic selection window is 20 seconds. After dispatch, Exchange waits up to 45 seconds for inventory and currency changes.
 
 A request can move from Accepted to Purchasing or TurningIn and then Completed. Refusals include InsufficientCurrency, CurrencyCapped, InventoryFull, VendorUnavailable, Cancelled and Failed. Check Id, Status, Review, Quantity, Spent and Earned before advancing. Reuse the original Id to query or cancel uncertain work. Exchange persists accepted requests before dispatch, holds the shared Sentinel activity lease during verification and never replays an interrupted action. Never retry an uncertain delivery with a fresh ID.
 
@@ -53,5 +75,7 @@ python .github/package.py check
 ```
 
 Tests exercise synthetic offers, cap and reserve boundaries, ownership, quantity limits, duplicate requests, interrupted transactions, character isolation and native ImGui rendering. In game, first compare a small gil purchase, a single scrip purchase and a single appraisal with the native shop and receipt. Test wrong tabs, a full inventory, a cap boundary, an interrupted request and switching characters. Validate the map flag and companion buttons before approving a list.
+
+For Workshop integration, start with a small collectable order and enough scrip room. Check the automatic job tab, exact item selection, one receipt per turn-in, return to the inn and completion of the final batch. Repeat near the cap with spending disabled, then with one low-cost approved reward. Verify the price, reserve, bag changes and receipt before increasing quantities. Test a mismatched held count, a low-rated copy, a locked shop tab, an unrelated prompt and a reload with a transaction outstanding. Confirm none causes an unapproved action or replay.
 
 Technical references include [FFXIVClientStructs](https://github.com/aers/FFXIVClientStructs), [GatherBuddy Reborn's appraiser UI observations](https://github.com/FFXIV-CombatReborn/GatherBuddyReborn) and [ADS shop protocol notes](https://github.com/McVaxius/ADS/blob/main/docs/SHOP_PURCHASING.md). Exchange has no runtime dependency on those plugins.

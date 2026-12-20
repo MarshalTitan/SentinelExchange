@@ -60,7 +60,8 @@ public sealed class Entry
     }
 }
 internal sealed record Request(string Op,string Id="",string Search="",uint Item=0,uint Currency=0,uint Shop=0,
-    int Quantity=0,int Limit=0,int Reserve=0,int Offset=0,uint Territory=0,int MinRating=0);
+    int Quantity=0,int Limit=0,int Reserve=0,int Offset=0,uint Territory=0,int MinRating=0,uint Npc=0,int ExpectedHeld=0,
+    bool RestockOnly=false);
 public sealed class Receipt
 {
     public Guid Id {get;set;}
@@ -84,6 +85,10 @@ public sealed class Receipt
     public uint Shop {get;set;}
     public bool TurnIn {get;set;}
     public bool Workshop {get;set;}
+    public uint Npc {get;set;}
+    public int ExpectedHeld {get;set;}
+    [JsonIgnore] internal bool Delivery => Workshop && TurnIn && Npc!=0;
+    [JsonIgnore] internal bool Restock => Workshop && !TurnIn && Npc!=0;
     public int Before {get;set;}
     public int Funds {get;set;}
     public int[] AllowedRewards {get;set;}=[];
@@ -146,7 +151,8 @@ internal static class Policy
     internal static bool CanSubmitAppraisal(Receipt r,Catalog db,Snapshot s)
     {
         if(!r.TurnIn||!s.Ready||r.Requested!=1||r.Shop==0||!db.Scrips.Contains(r.Currency)||
-            s.Ratings.Count!=1||!s.Ratings.TryGetValue(r.Item,out var held)||held.Count==0||
+            (!r.Delivery && s.Ratings.Count!=1)||!s.Ratings.TryGetValue(r.Item,out var held)||held.Count==0||
+            r.Delivery && (r.ExpectedHeld!=held.Count || r.Before!=held.Count)||
             held.Count!=s.Held(r.Item)||!s.Caps.TryGetValue(r.Currency,out var cap)||
             !s.Wallet.TryGetValue(r.Currency,out var funds)||r.Funds!=funds||r.Cap!=cap)return false;
         var tiers=db.Appraisals.Where(x=>x.Item==r.Item&&x.Shop==r.Shop).Take(2).ToArray();
@@ -165,6 +171,8 @@ internal static class Policy
         if(r.TurnIn)
         {
             if(r.Requested!=1 || r.MinRating<0 || !s.Ratings.TryGetValue(r.Item,out var ratings))return "Collectable unavailable";
+            if(r.Delivery && (r.ExpectedHeld<=0 || r.Before!=r.ExpectedHeld || ratings.Count!=r.ExpectedHeld))
+                return "Bag count changed. Check the Workshop order.";
             var options=db.Appraisals.Where(x=>x.Item==r.Item && x.Currency==r.Currency && (r.Shop==0||r.Shop==x.Shop)).ToArray();
             if(options.Length==0)return "Appraisal unavailable";
             var allowed=options.SelectMany(x=>ratings.Where(y=>y>=r.MinRating).Select(x.Reward)).Where(x=>x>0).Distinct().ToArray();

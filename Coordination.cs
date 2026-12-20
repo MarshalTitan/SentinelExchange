@@ -46,7 +46,8 @@ internal sealed partial class Feature
             var q=JsonConvert.DeserializeObject<Request>(payload,new JsonSerializerSettings{MaxDepth=4,TypeNameHandling=TypeNameHandling.None});
             if(q==null || q.Search?.Length>100 || q.Offset<0)return Failure("Invalid request.");
             wantedUntil=Environment.TickCount64+5000;
-            bool mutating=q.Op is "buy" or "turnin" or "status" or "cancel";
+            bool mutating=q.Op is "buy" or "turnin" or "deliver" or "restock" or "status" or "cancel";
+            if(q.Op is not ("deliver" or "restock") && (q.Npc!=0 || q.ExpectedHeld!=0))return Failure("Unexpected delivery parameters.",q.Id);
             Guid key=default;
             if(mutating)
             {
@@ -55,15 +56,17 @@ internal sealed partial class Feature
                 {
                     if(!existing.Workshop)return Failure("Transaction not found.",q.Id);
                     if(q.Op=="cancel"&&existing==inFlight)StopPending("Cancelled by Workshop. Verify any outstanding in-game prompt.");
-                    if(q.Op is "buy" or "turnin" && (existing.Item!=q.Item||existing.Currency!=q.Currency||existing.Shop!=q.Shop||
-                        existing.TurnIn!=(q.Op=="turnin")||existing.Requested!=q.Quantity||existing.Limit!=q.Limit||existing.Reserve!=q.Reserve||existing.MinRating!=q.MinRating))
+                    if(q.Op is "buy" or "turnin" or "deliver" or "restock" && (existing.Item!=q.Item||existing.Currency!=q.Currency||existing.Shop!=q.Shop||
+                        existing.Npc!=q.Npc||existing.ExpectedHeld!=q.ExpectedHeld||existing.Delivery!=(q.Op=="deliver")||
+                        existing.Restock!=(q.Op=="restock")||existing.TurnIn!=(q.Op is "deliver" or "turnin")||existing.Requested!=q.Quantity||existing.Limit!=q.Limit||existing.Reserve!=q.Reserve||existing.MinRating!=q.MinRating))
                         return Failure("Transaction ID already used for another request.",q.Id);
                     return Json(existing);
                 }
                 if(q.Op is "cancel" or "status")return Failure("Transaction not found.",q.Id);
             }
-            if(!loaded||framework!=null&&!Ready)return Failure("Shop index or character data unavailable. Retry after loading.",q.Id);
-            if(framework!=null&&q.Op=="search"&&!stock.Ready)stock=Capture();
+            if(!loaded||framework!=null&&!Ready)return Failure("Shop index or character data unavailable. Retry after loading.",q.Id,
+                q.Op=="deliveryInfo"&&!failed?"Loading":"Failed");
+            if(framework!=null&&q.Op=="search"&&(!stock.Ready||q.RestockOnly))stock=Capture();
             if(q.Op=="appraisals")
             {
                 var rows=db.Appraisals.Where(a=>a.Item==q.Item).Select(a=>new
@@ -80,34 +83,48 @@ internal sealed partial class Feature
                     if(!o.Simple||q.Currency>0&&q.Currency!=o.Prices[0].Item||q.Shop>0&&q.Shop!=o.Shop||
                        !string.IsNullOrWhiteSpace(q.Search)&&!db.Name(o.Item).Contains(q.Search,StringComparison.OrdinalIgnoreCase))continue;
                     Seller? vendor=null;
+                    bool eligible=q.RestockOnly && (q.Territory is 0 or 156) && SupportsRestock(db,o);
+                    if(q.RestockOnly&&!eligible)continue;
                     if(db.Sellers.TryGetValue(o.Shop,out var places))
                         vendor=q.Territory==0?places.FirstOrDefault():places.FirstOrDefault(x=>x.Territory==q.Territory);
+                    if(q.RestockOnly&&eligible)
+                        vendor=new Seller(1013397,"Scrip Exchange · Revenant’s Toll",Territory:156);
                     if(q.Territory!=0 && vendor==null)continue;
                     if(total++<q.Offset||rows.Count==(q.Territory==0?30:512))continue;
                     var cur=o.Prices[0].Item;
                     rows.Add(new{o.Item,Name=db.Name(o.Item),o.Shop,Vendor=vendor?.Name??o.Store,Territory=vendor?.Territory??0,
                         Map=vendor?.Map??0,Npc=vendor?.Npc??0,X=vendor?.X??0,Y=vendor?.Y??0,Currency=cur,o.Prices[0].Cost,
-                        o.Yield,Held=stock.Ready?stock.Held(o.Item):-1,Owned=Ownership(o.Item),Balance=Funds(cur),Cap=Cap(cur)});
+                        o.Yield,Held=stock.Ready?stock.Held(o.Item):-1,Owned=Ownership(o.Item),Balance=Funds(cur),Cap=Cap(cur),
+                        AutoBuy=q.RestockOnly&&eligible});
                 }
                 return Json(new {Status="Completed",Message="",Total=total,Rows=rows});
             }
             if(framework!=null)stock=Capture();
             if(!stock.Ready)return Failure("Inventory unavailable.",q.Id);
+            if(q.Op=="deliveryInfo")return DeliveryInfo(q.Item);
             if(q.Op=="balance")return Funds(q.Currency) is int balance?
                 Json(new {Status="Completed",Message="",q.Currency,Balance=balance,Cap=Cap(q.Currency)}):Failure("Unknown currency.",q.Id);
             if(!mutating)return Failure("Unknown operation.");
             if(inFlight!=null||auto)return Failure("Another transaction is active.",q.Id);
             Offer? offer=null;
-            if(q.Op=="buy")
+            if(q.Op is "buy" or "restock")
             {
                 var options=db.ByItem.GetValueOrDefault(q.Item)?.Where(o=>o.Simple&&o.Shop==q.Shop&&o.Prices[0].Item==q.Currency).Take(2).ToArray();
                 if(options?.Length!=1)return Failure("An unambiguous shop and payment are required.",q.Id,"VendorUnavailable");
                 offer=options[0];
             }
             var r=new Receipt{Id=key,At=Clock(),Item=q.Item,Currency=q.Currency,Shop=q.Shop,Offer=offer?.Key??"",
-                Limit=q.Limit,Reserve=q.Reserve,Requested=q.Quantity,MinRating=q.MinRating,TurnIn=q.Op=="turnin",Workshop=true};
+                Limit=q.Limit,Reserve=q.Reserve,Requested=q.Quantity,MinRating=q.MinRating,TurnIn=q.Op is "turnin" or "deliver",Workshop=true,
+                Npc=q.Npc,ExpectedHeld=q.ExpectedHeld};
+            if(q.Op is "deliver" or "restock" && !AuthorizedDelivery(r))
+            { r.Halt("No matching automatic Workshop delivery. Check the current order."); return Json(r); }
             Begin(j,r);
-            if(r.Pending)commands?.ProcessCommand("/sexchange review");
+            if(r.Pending && (r.Delivery||r.Restock))
+            {
+                deadline=Environment.TickCount64+20000;
+                tickAt=0;
+            }
+            else if(r.Pending)commands?.ProcessCommand("/sexchange review");
             return Json(r);
         }
         catch { return Failure("Unable to read request safely."); }
@@ -156,6 +173,8 @@ internal sealed partial class Feature
     private void Submit(Receipt r,bool native)
     {
         if(Book is not {} j||!CanStart||r.Status!="Accepted"||r!=inFlight)return;
+        if((r.Delivery||r.Restock) && (!native || !lease.IsHeld || !AuthorizedDelivery(r)))
+        { r.Halt("Workshop authorization ended.");FinishReceipt(r);return; }
         bool hasLease=false;
         try
         {
@@ -163,7 +182,8 @@ internal sealed partial class Feature
             bool? unlock=ReadOwnership(r.Item);
             var error=Policy.Check(r,db,stock,j,unlock);
             if(error!=null){r.Halt(error,StatusOf(error));FinishReceipt(r);return;}
-            if(native&&(!r.TurnIn&&db.Goods[r.Item].Action>0 && unlock==null||!Vendor(r,false)))
+            if(native&&(!r.TurnIn&&db.Goods[r.Item].Action>0 && unlock==null||
+                !(r.Restock?RestockVendor(r,false):Vendor(r,false))))
             {
                 pendingInfo=r.TurnIn?"Select this item with only eligible copies in bags, or verify manually.":
                     "Open the exact shop and tab, or use manual verification.";
@@ -191,7 +211,7 @@ internal sealed partial class Feature
             pendingInfo="";
             // Persist before the only native side effect. Never reissue a sent action, even on timeout.
             if(!Commit()) {r.Halt("Save failed before dispatch.");r.Review=false;FinishReceipt(r);return;}
-            if(native&&!Vendor(r,true)){r.Halt("Shop changed before dispatch.","VendorUnavailable");r.Review=false;FinishReceipt(r);}
+            if(native&&!(r.Restock?RestockVendor(r,true):Vendor(r,true))){r.Halt("Shop changed before dispatch.","VendorUnavailable");r.Review=false;FinishReceipt(r);}
             tickAt=0;
         }
         catch {r.Halt("Vendor state unreadable. Verify inventory before continuing.");FinishReceipt(r);}
@@ -232,9 +252,19 @@ internal sealed partial class Feature
             FinishReceipt(r);
             return;
         }
-        if(r.Status=="Accepted")return;
+        if(r.Status=="Accepted")
+        {
+            if(r.Delivery||r.Restock)ProcessDelivery(j,r,ms);
+            return;
+        }
         stock=Capture();
         if(!stock.Ready||Funds(r.Currency) is not int balance)return;
+        if(r.Restock && r.Status=="Purchasing" && stock.Held(r.Item)==r.Before && balance==r.Funds && AuthorizedDelivery(r))
+        {
+            try { CheckRestockPrompt(r,ms); }
+            catch { r.Halt("Could not verify the shop dialog. Check your balance.");FinishReceipt(r); }
+            if(inFlight!=r)return;
+        }
         var observedLine=r.Line==Guid.Empty?null:j.Lists.SelectMany(x=>x.Lines).FirstOrDefault(x=>x.Id==r.Line);
         if(r.Observe(stock.Held(r.Item),balance,observedLine))FinishReceipt(r);
     }

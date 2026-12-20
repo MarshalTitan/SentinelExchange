@@ -1,10 +1,10 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.1.0.0</Version>
+    <Version>0.1.0.1</Version>
     <Author>MTitan</Author>
     <Name>Sentinel Exchange</Name>
     <Punchline>Find affordable rewards and manage currency spending.</Punchline>
-    <Description>Browse exchanges, track shopping lists and check payment requirements. Use /sexchange to open Sentinel Exchange. Works independently of Sentinel Hub.</Description>
+    <Description>Browse exchanges, track shopping lists and check payment requirements. Supports verified Workshop collectable hand-ins and opt-in scrip shopping in Revenant’s Toll. Open with /sexchange. Works independently of Sentinel Hub.</Description>
     <RepoUrl>https://github.com/MarshalTitan/SentinelExchange</RepoUrl>
     <IconUrl>https://raw.githubusercontent.com/MarshalTitan/SentinelExchange/main/assets/icon.png</IconUrl>
     <Tags>sentinel;utility;exchange</Tags>
