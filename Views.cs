@@ -1,5 +1,4 @@
 using Dalamud.Bindings.ImGui;
-using Dalamud.Interface.Textures;
 using SentinelCore.UI;
 using System.Numerics;
 using static SentinelCore.UI.Obsidian;
@@ -25,20 +24,55 @@ internal sealed partial class Feature
     private uint[] wallets=[];
     private Appraisal[] tiers=[];
     private Offer[] picks=[];
-    private Dictionary<uint,ISharedImmediateTexture?> icons=[];
     private long calcAt;
     private int listPrompt;
     private Entry? remove;
     private Guid review;
     private void Fresh()
     {
-        stock=new();owned.Clear();icons.Clear();scan=0;
+        stock=new();owned.Clear();scan=0;
+        nextSummary=0;publishedBalance=false;
         overlayFirst=true;overlayRefreshAt=nextRead=nextUnlock=0;dirty=true;
         detail=null;edit=remove=null;review=Guid.Empty;listPrompt=offset=historyOffset=lineOffset=place=walletOffset=appraisalOffset=0;
         search=wallet=appraisal="";currency=focus=0;filter=group=0;showAll=false;haveOnly=true;results=[];picks=[];tiers=[];wallets=[];
     }
-    private string Describe(Journal j)=>inFlight!=null?$"{inFlight.Status} · {Clean(db.Name(inFlight.Item),85)}":
-        $"{j.Wishlist.Count} saved rewards\n{j.Current.Lines.Count} shopping entries";
+    internal string Describe(Journal j)
+    {
+        var left = j.Current.Lines.Count;
+        string shopping = $"List {Math.Clamp(j.Selected, 0, j.Lists.Count - 1) + 1}/{j.Lists.Count} · {left} {(left == 1 ? "entry" : "entries")} · {j.Wishlist.Count} saved";
+        if (inFlight is { } ticket)
+            shopping = $"{Clean(ticket.Status, 16)} · {Clean(db.Name(ticket.Item), 24)} · {left} list rows";
+
+        long age = Environment.TickCount64 - stock.SampledAt;
+        if (!stock.Ready || age is < 0 or > 5000)
+            return "Balances unavailable\n" + shopping;
+        // Prefer the amount needed for the transaction and selected list.
+        // Ignore nonfungible offers and keep missing balances distinct from zero.
+        uint first = 0, second = 0;
+        void Include(uint id)
+        {
+            if (id == 0 || id == first || second != 0 || Funds(id) is not >= 0) return;
+            if (first == 0) first = id;
+            else second = id;
+        }
+        if (inFlight != null) Include(inFlight.Currency);
+        if (currency != 0) Include(currency);
+        foreach (var entry in j.Current.Lines)
+        {
+            if (second != 0) break;
+            if (!entry.Enabled || !db.ByKey.TryGetValue(entry.Offer, out var offer) ||
+                entry.Left(stock.Held(offer.Item)) == 0) continue;
+            foreach (var price in offer.Prices)
+                if (!price.Hq && price.Rating == 0) Include(price.Item);
+        }
+        Include(1);
+        Include(28);
+        string AmountFor(uint id) => $"{Clean(db.Name(id), 23)} {stock.Wallet[id]:N0}";
+        string line = first == 0 ? "Balances unavailable" : AmountFor(first);
+        if (second != 0) line += " · " + AmountFor(second);
+        return line + "\n" + shopping;
+    }
+
     public bool Command(string args)
     {
         var input=args.Trim().ToLowerInvariant();
@@ -60,22 +94,11 @@ internal sealed partial class Feature
     }
     private void Icon(ObsidianCanvas c,uint id,float x,float y,float size=46)
     {
-        if(db.Goods.TryGetValue(id,out var good)&&good.Icon!=0&&textures!=null)
+        if (db.Goods.TryGetValue(id, out var good) && good.Icon != 0 && gameIcons != null)
         {
-            try
-            {
-                if(!icons.TryGetValue(good.Icon,out var source))
-                {
-                    if(icons.Count>=100)icons.Clear();
-                    textures.TryGetFromGameIcon(good.Icon,out source);
-                    icons[good.Icon]=source;
-                }
-                if(source!=null&&source.TryGetWrap(out var img,out _)&&img!=null)
-                {
-                    c.Draw.AddImageRounded(img.Handle,c.Point(x,y-size/2),c.Point(x+size,y+size/2),Vector2.Zero,Vector2.One,uint.MaxValue,7*c.Scale);return;
-                }
-            }
-            catch { }
+            c.Cursor(x, y - size / 2);
+            gameIcons.Draw(GameIconKind.Item, id, new Vector2(size * c.Scale));
+            return;
         }
         c.Fill(x,y-size/2,size,size,Panel,8);c.Edge(x,y-size/2,size,size,Rule,8);
         c.Icon(ObsidianIcon.Star,x+size/2,y,size*.57f,Gold);

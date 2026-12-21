@@ -12,6 +12,19 @@ void Check(bool pass,string reason)
 var options=new Settings();
 using var f=Demo.Create(options);
 var data=f.db;var s=f.stock;var j=f.Book!;
+s.SampledAt = Environment.TickCount64;
+var card = f.Describe(j);
+Check(card.Contains("Purple Crafters") && card.Contains($"{3750:N0}") && card.Contains($"{5263372:N0}") &&
+    card.EndsWith("List 1/1 · 4 entries · 3 saved") && !card.Contains(j.Current.Label) &&
+    card.Length <= 160 && card.Split('\n').Length == 2, "Hub prioritizes active list balances and protects custom list labels");
+s.SampledAt -= 5100;
+Check(f.Describe(j).StartsWith("Balances unavailable"), "Never display expired balances as current");
+s.SampledAt = Environment.TickCount64;
+s.Wallet[33913] = 0;
+Check(f.Describe(j).Contains("Scrip 0"), "An observed empty balance is explicit");
+s.Wallet.Remove(33913);
+Check(!f.Describe(j).Contains("Scrip 0"), "Unavailable balances do not become zero");
+s.Wallet[33913] = 3750;
 Check(j.ReviewEach,"Each purchase requires review by default");
 Check(options.Theme==SentinelCore.UI.Obsidian.Theme,"Obsidian default");
 Check(options.Open(1)==j && options.Open(2)!=j,"Character isolation");
@@ -127,6 +140,7 @@ Check((string?)Ask(request)["Status"]=="Cancelled","Cancelled ID remains consume
 Check((string?)Ask(request with{Id=Guid.NewGuid()})["Status"]=="Failed","Unresolved prior delivery blocks a new request");
 f.SelectCharacter(2);
 Check((string?)Ask(new{Op="status",Id=key})["Status"]=="Failed","No cross-character history lookup");
+Check(f.Summary().StartsWith("Balances unavailable") && !f.Summary().Contains("Crafters"), "Hub clears old balances on character change");
 Check(f.owned.Count==0&&!f.stock.Ready,"Logout and character switch invalidate live readings");
 Check(!f.Handle("{broken").Contains("broken"),"Malformed IPC uses a generic diagnostic");
 Console.WriteLine($"{checks} Exchange checks passed.");

@@ -130,6 +130,7 @@ public sealed class Receipt
 }
 internal sealed class Snapshot
 {
+    public long SampledAt;
     public Dictionary<uint,int> Wallet=[];
     public Dictionary<uint,int> Caps=[];
     public Dictionary<uint,int> Bags=[];

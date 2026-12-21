@@ -54,7 +54,8 @@ internal sealed partial class Feature
             if(stock.Ready){stock=new();owned.Clear();scan=0;nextRead=nextUnlock=0;dirty=true;}
             return;
         }
-        if(ms>wantedUntil && inFlight==null && !auto && Book?.Overlay!=true)return;
+        bool walletOnly = ms>wantedUntil && inFlight==null && !auto && Book?.Overlay!=true;
+        if (walletOnly && ms > Volatile.Read(ref summaryUntil)) return;
         if(!loaded)
         {
             if(failed)return;
@@ -72,10 +73,11 @@ internal sealed partial class Feature
         if(ms>=nextRead)
         {
             nextRead=ms+2500;
+            nextSummary = 0;
             stock=Capture();
             dirty=true;
         }
-        if(ms<nextUnlock || db.Rewards.Length==0)return;
+        if(walletOnly || ms<nextUnlock || db.Rewards.Length==0)return;
         var t=Stopwatch.GetTimestamp();
         for(int i=0;i<100 && Stopwatch.GetElapsedTime(t).TotalMilliseconds<.4;i++)
         {
@@ -164,6 +166,7 @@ internal sealed partial class Feature
                 else s.Wallet[id]=s.Nq.GetValueOrDefault(id);
             }
             s.Ready=true;
+            s.SampledAt=Environment.TickCount64;
         }
         catch {return new();}
         return s;

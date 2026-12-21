@@ -42,7 +42,7 @@ Exchange can confirm only a new item exchange dialog opened directly by the appr
 
 ## Local APIs
 
-- `Sentinel.SentinelExchange.Summary.v1` returns a compact status string for Hub.
+- `Sentinel.SentinelExchange.Summary.v1` returns up to two recently read currency balances with the active shopping list number, list size and saved rewards. Pending transactions take priority, followed by the selected currency, outstanding list prices, gil and Poetics. Custom list names stay private. A Hub poll can request a wallet scan with Exchange closed. It cannot approve or execute a transaction. Stale or unread balances are unavailable.
 - `Sentinel.SentinelExchange.Lookup.v1` takes a native item ID as `uint`, opens the reward browser and returns whether the command was accepted.
 - `Sentinel.SentinelExchange.Order.v1` accepts and returns a JSON string on the framework thread. It requires an active character. Allow the game data index to finish loading first. Read requests never authorize a purchase.
 

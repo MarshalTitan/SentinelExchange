@@ -56,7 +56,8 @@ internal sealed partial class Feature : IDisposable
     private readonly IGameInventory? inventory;
     private readonly IUnlockState? unlocks;
     private readonly IGameGui? gui;
-    private readonly ITextureProvider? textures;
+    private readonly GameIcons? gameIcons;
+    private long summaryUntil;
     private readonly IDalamudPluginInterface? pi;
     private readonly ICommandManager? commands;
     internal ObsidianFonts? Fonts { get; set; }
@@ -74,7 +75,8 @@ internal sealed partial class Feature : IDisposable
     {
         settings=options; save=persist;this.framework=framework;this.client=client;this.player=player;
         this.conditions=conditions;this.data=data;this.inventory=inventory;this.unlocks=unlocks;this.gui=gui;
-        this.textures=textures;this.pi=pi;this.commands=commands;
+        if (textures != null && data != null) gameIcons = new(textures, data);
+        this.pi=pi;this.commands=commands;
         if (client != null) client.Logout += Logout;
         if (framework != null) framework.Update += Update;
         Connect(pi);
@@ -106,9 +108,17 @@ internal sealed partial class Feature : IDisposable
         {
             tickAt = ms + (inFlight == null ? 1000 : 250);
             Tick(Book);
-            Volatile.Write(ref summary, Describe(Book));
         }
-        if (Book != null) Scan(ms);
+        if (Book != null)
+        {
+            Scan(ms);
+            if (ms >= nextSummary || stock.Ready != publishedBalance)
+            {
+                nextSummary = ms + (inFlight == null ? 1000 : 250);
+                publishedBalance = stock.Ready;
+                Volatile.Write(ref summary, Describe(Book));
+            }
+        }
         if (saveAt != 0 && ms >= saveAt) Flush();
     }
     private void Refresh()
@@ -116,7 +126,15 @@ internal sealed partial class Feature : IDisposable
         dirty = true;
         Volatile.Write(ref summary, Book == null ? "Waiting for character" : Describe(Book));
     }
-    public string Summary() => Volatile.Read(ref summary);
+    private long nextSummary;
+    private bool publishedBalance;
+    public string Summary()
+    {
+        // A Hub poll requests a bounded wallet refresh on the framework thread.
+        // Never read game data or trigger a purchase inside a call gate.
+        Interlocked.Exchange(ref summaryUntil, Environment.TickCount64 + 6500);
+        return Volatile.Read(ref summary);
+    }
     public void SaveSoon()
     {
         if (saveAt == 0) saveAt = Environment.TickCount64 + 500;
