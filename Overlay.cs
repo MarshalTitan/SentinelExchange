@@ -65,7 +65,7 @@ internal sealed partial class Feature
                     new(opacity, value => { j.OverlayOpacity = value; SaveSoon(); }, SaveSoon), mini,
                     () => { j.OverlayMinimized = !mini; SaveSoon(); },
                     () => { j.Overlay = false; SaveSoon(); },
-                    body => DrawPins(body, j), settings.Theme == Theme);
+                    body => DrawPins(body, j), SentinelCore.UI.Appearance.Resolve(settings.Theme) == Theme);
                 var actual = ImGui.GetWindowSize();
                 var offset = ImGui.GetWindowPos() - origin;
                 var location = Vector2.Clamp(offset, Vector2.Zero, Vector2.Max(Vector2.Zero, extent - actual));
@@ -97,7 +97,7 @@ internal sealed partial class Feature
                 if (db.ByKey.TryGetValue(row.Offer, out var o))
                     pins.Add((db.Name(o.Item), !stock.Ready && row.Maintain ? "Unavailable" : $"{row.Left(stock.Held(o.Item))} left"));
         }
-        uint accent = settings.Theme == Theme ? Mint : Blue;
+        uint accent = SentinelCore.UI.Appearance.Resolve(settings.Theme) == Theme ? Mint : Blue;
         int first = Math.Max(0, (int)(ImGui.GetScrollY() / c.Scale / 45) - 1);
         int end = Math.Min(pins.Count, first + (int)(c.Height / 45) + 4);
         for (int i = first; i < end; i++)
