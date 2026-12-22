@@ -6,6 +6,8 @@ public sealed class Journal
 {
     [JsonProperty(ObjectCreationHandling=ObjectCreationHandling.Replace)]
     public List<ShoppingList> Lists { get; set; } = [new()];
+    public Dictionary<uint,Budget> Budgets {get;set;}=[];
+    public Dictionary<uint,List<BalancePoint>> Trends {get;set;}=[];
     public int Selected { get; set; }
     public HashSet<uint> Wishlist { get; set; } = [];
     public Dictionary<Guid,Receipt> History { get; set; } = [];
@@ -192,6 +194,8 @@ internal static class Policy
         if(cost>r.Limit||cost>int.MaxValue||cost<1||r.Workshop&&cost!=r.Limit)return "Spending limit exceeded";
         if(funds-cost<r.Reserve)return "InsufficientCurrency";
         if(s.Room(good,j.FreeSlots)<r.Requested)return "InventoryFull";
+        if(j.Budgets.TryGetValue(r.Currency,out var budget) && !budget.Allows(funds,cost))
+            return "Currency spending budget or reserve reached.";
         r.Expected=(int)cost;
         return null;
     }

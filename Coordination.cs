@@ -17,6 +17,7 @@ internal sealed partial class Feature
     private void Connect(IDalamudPluginInterface? game)
     {
         if(game==null)return;
+        ConnectPlan(game);
         try
         {
             var orders=game.GetIpcProvider<string,string>("Sentinel.SentinelExchange.Order.v1");
@@ -163,6 +164,7 @@ internal sealed partial class Feature
     }
     private void FinishReceipt(Receipt r)
     {
+        RecordReceipt(r);
         inFlight=null;
         lease.Release();
         Tell(r.Message);

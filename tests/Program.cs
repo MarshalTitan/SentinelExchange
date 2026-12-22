@@ -13,6 +13,17 @@ var options=new Settings();
 using var f=Demo.Create(options);
 var data=f.db;var s=f.stock;var j=f.Book!;
 s.SampledAt = Environment.TickCount64;
+var planBudget=new Budget{Reserve=4,Limit=20,Spent=12};
+Check(planBudget.Allows(12,8)&&!planBudget.Allows(11,8)&&!planBudget.Allows(20,9),"currency spending boundaries");
+Check(CurrencyPlan.NetRate([new(0,1),new(300,5),new(600,11)])==60 && CurrencyPlan.NetRate([new(0,1),new(300,5),new(3600,11)])==null,"net per hour ignores long gaps");
+Check(CurrencyPlan.RemainingRuns(19,8)==3 && CurrencyPlan.RemainingRuns(1,0)==null,"unknown reward yield");
+var plans=CurrencyPlan.Ranked([new Offer(500,3,1,"A",[new(3,8)]),new Offer(500,2,2,"B",[new(3,6)])],4).ToArray();
+Check(plans[0].Shop==2 && CurrencyPlan.Cost(plans[0],4)==12,"cost uses whole bundles");
+Check(CurrencyPlan.Needs(j,data,s)[1]==500,"enabled shopping items expose payment needs");
+var protectedLine=new Receipt{Item=901,Currency=1,Shop=3,Requested=1,Offer=data.ByItem[901][0].Key,Limit=10};
+j.Budgets[1]=new Budget{Limit=9};
+Check(Policy.Check(protectedLine,data,s,j,false)?.Contains("budget")==true,"global budget guards native and manual routes");
+j.Budgets.Clear();
 var card = f.Describe(j);
 Check(card.Contains("Purple Crafters") && card.Contains($"{3750:N0}") && card.Contains($"{5263372:N0}") &&
     card.EndsWith("List 1/1 · 4 entries · 3 saved") && !card.Contains(j.Current.Label) &&

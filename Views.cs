@@ -10,7 +10,8 @@ internal sealed partial class Feature
     public ObsidianPage[] Pages {get;}=[
         new(0,"Wallet",ObsidianIcon.Grid), new(1,"Rewards",ObsidianIcon.Star), new(2,"Shopping lists",ObsidianIcon.Bag),
         new(3,"Appraisals",ObsidianIcon.BagCheck), new(4,"History",ObsidianIcon.History),
-        new(5,"Plugins",ObsidianIcon.Layers,true),new(6,"Settings",ObsidianIcon.Tune)
+        new(5,"Plugins",ObsidianIcon.Layers,true),new(6,"Settings",ObsidianIcon.Tune),
+        new(7,"Planner",ObsidianIcon.Calendar)
     ];
     private static readonly string[] Groups=["All categories","Mounts","Minions","Hairstyles","Emotes","Orchestrion rolls","Triple Triad","Bardings","Fashion accessories","Facewear","Equipment","Housing","Materials","Bait","Materia","Framer’s kits","Other"];
     private static readonly string[] Filters=["All rewards","Missing unlocks","Unlocked or held","Affordable now","Almost affordable","Wishlist","Missing and affordable"];
@@ -31,6 +32,7 @@ internal sealed partial class Feature
     private void Fresh()
     {
         stock=new();owned.Clear();scan=0;
+        compareId=budgetId=0;budgetAt=0;forecastOffset=goalOffset=0;resetSpend=false;comparison=currencySearch="";recent.Clear();
         nextSummary=0;publishedBalance=false;
         overlayFirst=true;overlayRefreshAt=nextRead=nextUnlock=0;dirty=true;
         detail=null;edit=remove=null;review=Guid.Empty;listPrompt=offset=historyOffset=lineOffset=place=walletOffset=appraisalOffset=0;
@@ -79,7 +81,7 @@ internal sealed partial class Feature
         if(input=="stop"){StopPending("Stopped by player. Check any open purchase prompt.");return true;}
         if(input=="overlay"&&Book is {} j){j.Overlay=!j.Overlay;Changed();return true;}
         if(input.StartsWith("item ")&&uint.TryParse(input[5..],out var id))Browse(item:id);
-        else settings.Page=input switch{"rewards"=>1,"list" or "review"=>2,"appraisals"=>3,"history"=>4,"plugins"=>5,"settings"=>6,_=>0};
+        else settings.Page=input switch{"rewards"=>1,"list" or "review"=>2,"appraisals"=>3,"history"=>4,"plugins"=>5,"planner"=>7,"settings"=>6,_=>0};
         SaveSoon();return false;
     }
 
@@ -98,6 +100,13 @@ internal sealed partial class Feature
         {
             c.Cursor(x, y - size / 2);
             gameIcons.Draw(GameIconKind.Item, id, new Vector2(size * c.Scale));
+            if(ImGui.IsItemHovered())
+            {
+                var offers=db.ByItem.GetValueOrDefault(id)??[];
+                ItemInspector.Tooltip(gameIcons,new(id,good.Name,good.Category,stock.Ready?stock.Nq.GetValueOrDefault(id):-1,
+                    stock.Ready?stock.Hq.GetValueOrDefault(id):-1,Vendors:string.Join(" · ",offers.Select(o=>o.Store).Distinct().Take(3)),
+                    Costs:string.Join(" · ",CurrencyPlan.Ranked(offers,1).Take(3).Select(PriceText))));
+            }
             return;
         }
         c.Fill(x,y-size/2,size,size,Panel,8);c.Edge(x,y-size/2,size,size,Rule,8);
@@ -164,6 +173,7 @@ internal sealed partial class Feature
             case 4:History(c,j);break;
             case 5:Plugins(c);break;
             case 6:Options(c,j);break;
+            case 7:Planner(c,j);break;
             default:Wallet(c,j);break;
         }
     }
@@ -286,6 +296,9 @@ internal sealed partial class Feature
             y+=121;
         }
         else {c.Text("Multiple costs, HQ and bundles with multiple rewards are for reference only.",5,y+18,18,c.Width-10,Gold);y+=56;}
+        if(c.Button("cost","Compare acquisition costs",4,y,302,43))
+        {budgetId=o.Prices.FirstOrDefault()?.Item??0; goalOffset=0; compareId=o.Item;settings.Page=7;}
+        y+=55;
         float w=(c.Width-30)/4;
         var names=new[]{"Goals","Workshop","Glamour","Atlas"};
         for(int i=0;i<names.Length;i++)if(c.Button(names[i],names[i],(w+10)*i,y,w,41))Link(names[i],o.Item);

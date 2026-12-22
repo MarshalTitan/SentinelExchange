@@ -112,6 +112,7 @@ internal sealed partial class Feature : IDisposable
         if (Book != null)
         {
             Scan(ms);
+            RecordWallet(Book,ms);
             if (ms >= nextSummary || stock.Ready != publishedBalance)
             {
                 nextSummary = ms + (inFlight == null ? 1000 : 250);
