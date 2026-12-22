@@ -22,7 +22,7 @@ Check(plans[0].Shop==2 && CurrencyPlan.Cost(plans[0],4)==12,"cost uses whole bun
 Check(CurrencyPlan.Needs(j,data,s)[1]==500,"enabled shopping items expose payment needs");
 var protectedLine=new Receipt{Item=901,Currency=1,Shop=3,Requested=1,Offer=data.ByItem[901][0].Key,Limit=10};
 j.Budgets[1]=new Budget{Limit=9};
-Check(Policy.Check(protectedLine,data,s,j,false)?.Contains("budget")==true,"global budget guards native and manual routes");
+Check(Policy.Check(protectedLine,data,s,j,null)?.Contains("budget")==true,"global budget guards native and manual routes");
 j.Budgets.Clear();
 var card = f.Describe(j);
 Check(card.Contains("Purple Crafters") && card.Contains($"{3750:N0}") && card.Contains($"{5263372:N0}") &&
