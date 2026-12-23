@@ -3,7 +3,7 @@
     "Author": "MTitan",
     "Name": "Sentinel Exchange",
     "InternalName": "SentinelExchange",
-    "AssemblyVersion": "0.2.0.0",
+    "AssemblyVersion": "0.2.0.1",
     "Description": "Browse exchanges, track shopping lists and check payment requirements. Use /sexchange to open Sentinel Exchange. Works independently of Sentinel Hub.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/MarshalTitan/SentinelExchange",
@@ -20,12 +20,12 @@
     "IconUrl": "https://raw.githubusercontent.com/MarshalTitan/SentinelExchange/main/assets/icon.png",
     "Punchline": "Find affordable rewards and manage currency spending.",
     "AcceptsFeedback": true,
-    "TestingAssemblyVersion": "0.2.0.0",
+    "TestingAssemblyVersion": "0.2.0.1",
     "TestingDalamudApiLevel": 15,
     "SupportsProfiles": true,
-    "DownloadLinkInstall": "https://github.com/MarshalTitan/SentinelExchange/releases/download/v0.2.0.0/SentinelExchange.zip",
-    "DownloadLinkUpdate": "https://github.com/MarshalTitan/SentinelExchange/releases/download/v0.2.0.0/SentinelExchange.zip",
-    "DownloadLinkTesting": "https://github.com/MarshalTitan/SentinelExchange/releases/download/v0.2.0.0/SentinelExchange.zip",
-    "LastUpdate": 1797900892
+    "DownloadLinkInstall": "https://github.com/MarshalTitan/SentinelExchange/releases/download/v0.2.0.1/SentinelExchange.zip",
+    "DownloadLinkUpdate": "https://github.com/MarshalTitan/SentinelExchange/releases/download/v0.2.0.1/SentinelExchange.zip",
+    "DownloadLinkTesting": "https://github.com/MarshalTitan/SentinelExchange/releases/download/v0.2.0.1/SentinelExchange.zip",
+    "LastUpdate": 1798038735
   }
 ]
