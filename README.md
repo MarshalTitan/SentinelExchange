@@ -1,5 +1,11 @@
 # Sentinel Exchange
 
+## Navigation in 0.2.0.2
+
+Exchange uses no movement provider. For automatic delivery and scrip restocking, update **Sentinel Workshop** to 0.2.1.0 or later and install [MappingTheRealm](https://github.com/PunishXIV/MappingTheRealm) (MTR) 2.0+ from Puni.sh. Copy `https://love.puni.sh/ment.json` on **Plugins** and keep Lifestream for Workshop teleports.
+
+Workshop verifies arrival at the selected counter and releases movement. Exchange checks that travel has ended before accepting an automatic ticket and again before submission. The existing live authorization, NPC, wallet, stock, cap and spending checks still apply. If interrupted, review inventory and outstanding prompts before retrying. Standalone shopping and map flags do not start travel.
+
 Install **Sentinel Exchange** from the [Sentinel Dalamud repository](https://raw.githubusercontent.com/MarshalTitan/Sentinel/main/repo.json). Open it with `/sexchange`. Hub, Workshop and all other Sentinel plugins are optional. Appearance offers Modern 3 Obsidian by default and Modern 2. Lists, wishlists, tracker placement, spending settings and receipts are local to each character.
 
 ## Find a reward
@@ -27,7 +33,7 @@ The client supplies the catalog through Lumina sheets for gil, special, Grand Co
 
 **Exchange 0.1.0.1 and Workshop 0.1.0.2** support supervised collectable deliveries at Revenant’s Toll in Mor Dhona. Exchange remains usable on its own. Workshop handles travel, NPC interaction and the return to the inn. Exchange selects the approved row in the open shop and verifies each receipt.
 
-1. Complete **Inscrutable Tastes**, attune to Revenant’s Toll and load Exchange, Lifestream and vnavmesh. Check the item and payout in **Appraisals**. Move any pre-existing copies of that collectable out of your main bags before starting a fresh order.
+1. Complete **Inscrutable Tastes**, attune to Revenant’s Toll and load Exchange, Lifestream and MappingTheRealm 2.0+. Check the item and payout in **Appraisals**. Move any pre-existing copies of that collectable out of your main bags before starting a fresh order.
 2. In Workshop, set **Gather + craft turn-ins** to **Until scrip cap** for a fixed-quantity collectable order and choose **Gather + craft**. For a scrip farming profile, enable **Automatic turn-ins in Mor Dhona** instead. Check your free-slot reserve. Workshop makes a trip when the next yield would use reserved space and again for the final batch. **Keep in bags** leaves ordinary crafted orders out of this flow. Travel may cost gil.
 3. Exchange checks the NPC, item, carried count, minimum collectability and available scrip capacity. Every carried copy of the target must qualify. Other collectable types can stay in your bags during automatic delivery. Exchange submits one copy at a time and verifies both the item loss and the actual scrip gain. Workshop can resume crafting after the outstanding batch is verified.
 4. **Automatic spending is optional.** If the next payout could overflow, Workshop waits for room. Spend scrips yourself and close the shop to continue, or configure an approved reward before starting.

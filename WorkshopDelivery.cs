@@ -30,10 +30,14 @@ internal sealed partial class Feature
             r.Currency==o.Prices[0].Item && (long)o.Prices[0].Cost*r.Requested==r.Limit;
     }
 
+    // Workshop verifies the desk and relinquishes its travel lease before
+    // Exchange accepts a ticket. Do not acquire navigation or move the player.
+    internal static bool TravelReleased() => SentinelCore.Navigation.MtrLease.Owner.Length==0;
+
     private bool AuthorizedDelivery(Receipt r)
     {
         if(!CanStart || client?.TerritoryType!=156 || framework?.IsInFrameworkUpdateThread!=true ||
-            !ValidAutomaticOrder(r,db,stock))return false;
+            !TravelReleased() || !ValidAutomaticOrder(r,db,stock))return false;
         try
         {
             var gate=pi!.GetIpcSubscriber<string,bool>("Sentinel.SentinelWorkshop.ApproveExchange.v1");

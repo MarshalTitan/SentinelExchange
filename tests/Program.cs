@@ -9,6 +9,15 @@ void Check(bool pass,string reason)
     if(!pass)throw new InvalidOperationException(reason);
     ++checks; Console.WriteLine("PASS "+reason);
 }
+Check(Feature.TravelReleased(),"Local purchases require no navigation plugin");
+using(var travel=new SentinelCore.Navigation.MtrLease("SentinelWorkshop",45))
+{
+    Check(travel.Acquire() && !Feature.TravelReleased(),"Do not process automatic receipts during Workshop travel");
+    travel.Release();
+    Check(Feature.TravelReleased(),"Workshop releases travel before the verified shop handoff");
+}
+using(var other=new SentinelCore.Navigation.MtrLease("SentinelTrain",65))
+    Check(other.Acquire() && !Feature.TravelReleased(),"Block automatic receipts during another active route");
 var options=new Settings();
 using var f=Demo.Create(options);
 var data=f.db;var s=f.stock;var j=f.Book!;
