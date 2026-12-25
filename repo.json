@@ -4,7 +4,7 @@
     "Name": "Sentinel Exchange",
     "InternalName": "SentinelExchange",
     "AssemblyVersion": "0.2.0.2",
-    "Description": "Browse exchanges, track shopping lists and check payment requirements. Use /sexchange to open Sentinel Exchange. Works independently of Sentinel Hub.",
+    "Description": "Plan budgets, compare offers and review spending with /sexchange planner. Workshop now releases navigation before approved automatic counter transactions. Exchange needs no movement plugin.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/MarshalTitan/SentinelExchange",
     "Tags": [
