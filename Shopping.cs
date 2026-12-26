@@ -238,10 +238,9 @@ internal sealed partial class Feature
                 catch{return(id,"Unavailable",false,"");}
             }).ToArray();
         }
-        c.Text("Workshop uses MappingTheRealm 2.0+ for automatic travel. Exchange never moves you.",8,121,17,c.Width-16,Silver);
-        if(c.Button("copy-mtr","Copy Puni.sh repo",8,143,228,42,color:Mint))
-            ImGui.SetClipboardText(SentinelCore.Navigation.MtrNavigation.Repository);
-        c.Cursor(0,201);
+        c.Cursor(0,109);
+        SentinelCore.Navigation.MtrDependency.Draw(pi,c.Scale,
+            "Workshop uses MappingTheRealm for automatic travel. Exchange never moves your character.");
         foreach(var p in peers)SentinelStatusCard.DrawPlugin(p.Id,p.Id.Replace("Sentinel","Sentinel "),p.State,p.Yes,false,scale:c.Scale,description:Clean(p.Text,130));
         End(c,(ImGui.GetCursorScreenPos().Y-c.Origin.Y)/c.Scale+12);
     }

@@ -1,8 +1,10 @@
 # Sentinel Exchange
 
-## Navigation in 0.2.0.2
+## MappingTheRealm in 0.2.0.3
 
-Exchange uses no movement provider. For automatic delivery and scrip restocking, update **Sentinel Workshop** to 0.2.1.0 or later and install [MappingTheRealm](https://github.com/PunishXIV/MappingTheRealm) (MTR) 2.0+ from Puni.sh. Copy `https://love.puni.sh/ment.json` on **Plugins** and keep Lifestream for Workshop teleports.
+Exchange works independently. For automatic delivery and scrip restocking, use Sentinel Workshop 0.2.1.0 or later with Lifestream and MappingTheRealm.
+
+Open **Plugins → MappingTheRealm**. If MTR is missing, use **Copy Puni.sh repository** to add `https://love.puni.sh/ment.json` to Dalamud and install [MappingTheRealm](https://github.com/PunishXIV/MappingTheRealm) 2.0 or later. Once installed, the card shows **Open Settings** and indicates when MTR needs enabling or updating in Dalamud.
 
 Workshop verifies arrival at the selected counter and releases movement. Exchange checks that travel has ended before accepting an automatic ticket and again before submission. The existing live authorization, NPC, wallet, stock, cap and spending checks still apply. If interrupted, review inventory and outstanding prompts before retrying. Standalone shopping and map flags do not start travel.
 
