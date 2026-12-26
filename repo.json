@@ -3,7 +3,7 @@
     "Author": "MTitan",
     "Name": "Sentinel Exchange",
     "InternalName": "SentinelExchange",
-    "AssemblyVersion": "0.2.0.2",
+    "AssemblyVersion": "0.2.0.3",
     "Description": "Plan budgets, compare offers and review spending with /sexchange planner. Workshop now releases navigation before approved automatic counter transactions. Exchange needs no movement plugin.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/MarshalTitan/SentinelExchange",
@@ -20,12 +20,12 @@
     "IconUrl": "https://raw.githubusercontent.com/MarshalTitan/SentinelExchange/main/assets/icon.png",
     "Punchline": "Find affordable rewards and manage currency spending.",
     "AcceptsFeedback": true,
-    "TestingAssemblyVersion": "0.2.0.2",
+    "TestingAssemblyVersion": "0.2.0.3",
     "TestingDalamudApiLevel": 15,
     "SupportsProfiles": true,
-    "DownloadLinkInstall": "https://github.com/MarshalTitan/SentinelExchange/releases/download/v0.2.0.2/SentinelExchange.zip",
-    "DownloadLinkUpdate": "https://github.com/MarshalTitan/SentinelExchange/releases/download/v0.2.0.2/SentinelExchange.zip",
-    "DownloadLinkTesting": "https://github.com/MarshalTitan/SentinelExchange/releases/download/v0.2.0.2/SentinelExchange.zip",
-    "LastUpdate": 1798241663
+    "DownloadLinkInstall": "https://github.com/MarshalTitan/SentinelExchange/releases/download/v0.2.0.3/SentinelExchange.zip",
+    "DownloadLinkUpdate": "https://github.com/MarshalTitan/SentinelExchange/releases/download/v0.2.0.3/SentinelExchange.zip",
+    "DownloadLinkTesting": "https://github.com/MarshalTitan/SentinelExchange/releases/download/v0.2.0.3/SentinelExchange.zip",
+    "LastUpdate": 1798250947
   }
 ]
