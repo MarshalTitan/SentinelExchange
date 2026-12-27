@@ -83,8 +83,15 @@ internal sealed partial class Feature
             fares.Clear();
             markNpc=teleportConfirm=0;
         }
+        bool previousIvl=ivl;
         try { ivl=pi?.GetIpcSubscriber<uint,bool>("ItemVendorLocation.HasVendors").HasFunction==true; }
         catch { ivl=false; }
+        if(previousIvl!=ivl)
+        {
+            supplementItem=supplementNpc=0;
+            supplement=[];
+            rankAt=0;
+        }
         if(ivl)markNpc=0;
         if(Ready && loaded && wantedUntil>=now && now>=faresAt)
         {
@@ -105,7 +112,8 @@ internal sealed partial class Feature
             if(telepo==null)return;
             telepo->UpdateAetheryteList();
             foreach(var entry in telepo->TeleportList)
-                if(entry.SubIndex==0 && entry.AetheryteId>0 && entry.GilCost<=int.MaxValue)
+                if(entry.SubIndex==0 && entry.AetheryteId>0 && entry.GilCost<=int.MaxValue &&
+                    entry.Plot==0 && entry.Ward==0 && !entry.IsSharedHouse && !entry.IsApartment)
                     fares[entry.AetheryteId]=(int)entry.GilCost;
         }
         catch {fares.Clear();}
@@ -129,7 +137,7 @@ internal sealed partial class Feature
         }
         teleportConfirm=0;
         stock=Capture();
-        if(Funds(1) is not int gil || gil<cost || Book?.Budgets.GetValueOrDefault(1u) is {} budget && !budget.Allows(gil,cost))
+        if(Funds(1) is not int gil || gil<cost || cost>0 && Book?.Budgets.GetValueOrDefault(1u) is {} budget && !budget.Allows(gil,cost))
         {Tell("Check your wallet and gil reserve.");return;}
         try
         {
@@ -155,6 +163,8 @@ internal sealed partial class Feature
     private unsafe void VendorMenu(IMenuOpenedArgs args)
     {
         if(!Live || Book?.ContextVendors!=true || gui==null || ivl)return;
+        try { if(pi?.GetIpcSubscriber<uint,bool>("ItemVendorLocation.HasVendors").HasFunction==true)return; }
+        catch { }
         uint item=0;
         if(args.Target is MenuTargetInventory inventoryTarget && inventoryTarget.TargetItem is {} target)
             item=ItemId(target.ItemId);

@@ -28,7 +28,7 @@ internal sealed partial class Feature
             releases.Push(lookup.UnregisterFunc);
             var results=game.GetIpcProvider<uint,bool>(Production.VendorSearch);
             results.RegisterFunc(OpenVendors);releases.Push(results.UnregisterFunc);
-            var hub=game.GetIpcProvider<string,bool>("Sentinel.SentinelExchange.DrawHub.v1");
+            var hub=game.GetIpcProvider<string,bool>(Production.DrawHub("SentinelExchange"));
             hub.RegisterFunc(DrawHub);releases.Push(hub.UnregisterFunc);
         }
         catch { Tell("Optional IPC unavailable."); }

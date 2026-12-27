@@ -1,5 +1,19 @@
 # Sentinel Exchange
 
+## 0.3.0.0 · Vendor discovery and Workshop handoff
+
+Open **Hub → Exchange → Find vendors**, choose **Find vendors** inside Exchange, or use `/sexchange vendors 901` with an item ID or name. Switch **Item search** to **NPC stock** to search by NPC ID or name. The browser groups identical offers and supports fixed locations, no known access gates and affordability filters. Broad matches display the first 500 offers. Narrow the search to see more. An unknown access rule or price is never treated as proof of access or a free item.
+
+- With Item Vendor Location absent, use **Sentinel → Find Vendors** in supported item menus. **Settings** controls menu and optional tooltip visibility per character. Right-click supported Exchange icons or pick **Find vendors** from a reward. When Item Vendor Location is active, its own menu, tooltip and highlight controls take precedence.
+- Compare bundle prices, affordability, required payments, map coordinates, aetherytes and overlapping shopping stops. The market comparison uses only the latest observed local listing sample for the same item and quality, before tax. Samples expire after two minutes. Exchange cannot make Market Board purchases.
+- Use **Map**, **Flag** or **Copy** to share a location. **Highlight** marks the nearby NPC and supported visible gil shop row for three minutes. **Teleport** shows the estimated fare and requires a second click within eight seconds. It calls Lifestream and flags the merchant. Walk the last leg. **Workshop** opens the matching recipe browser. **Add to list** saves a bundle without ordering it. Choose **Details** for additional quantities and currencies.
+- Automatic gil purchases require an explicitly authorized Workshop order. Workshop owns movement, verifies arrival, releases movement and approves each payment against the active character, shortage and budget. Exchange rechecks that approval, the nearby NPC and unlocked row, exact quantity, unit price, stack size, space, wallet and spending settings. Each issued ticket is saved before a single callback. Only an immediately created dialog tied to the same shop, transaction, item and quantity can be confirmed. Other prompts remain untouched.
+- A purchase completes only on exact bag and gil changes. On interruption the ticket blocks spending until reconciliation. Exchange can recognize exact changes for five minutes after ticket creation if no later payment interfered. Review uncertain outcomes in **History** and Workshop before continuing. Do not retry an uncertain purchase. Stopping does not undo a payment already submitted.
+- Automatic material purchasing covers fixed, direct or identifiable TopicSelect gil retailers selling stackable NQ materials with a single unit yield and no known gate. Housing, non-fixed or unknown locations, conditional stock, scripted dialogue, unresolved branches, unique items, HQ, barter, multi-reward bundles, currencies other than gil and inaccessible rows are excluded. Scrip restocking remains a separately approved workflow described below.
+- Shared appearance settings use SentinelCore 0.11.0.1. Existing character budgets, lists, receipts, local window placement and overlay preferences are retained.
+
+See the [vendor integration review](VENDORS.md) for coverage, IPC and validation limits.
+
 ## MappingTheRealm in 0.2.0.3
 
 Exchange works independently. For automatic delivery and scrip restocking, use Sentinel Workshop 0.2.1.0 or later with Lifestream and MappingTheRealm.
@@ -29,7 +43,7 @@ Install **Sentinel Exchange** from the [Sentinel Dalamud repository](https://raw
 
 Open **Appraisals** to compare collectability thresholds, payouts, carried items and available scrip capacity. All applicable carried tiers must fit under a known cap. The appraiser must be open. For **Submit once**, select the exact item in the game first. Native submission additionally requires an exact localized selection, a matching appraiser event and only eligible copies of this one collectable type in the four bags. If these checks fail, review the item and use **Verify manual**. Each receipt requires one less item and a matching positive scrip gain. No items are discarded.
 
-The client supplies the catalog through Lumina sheets for gil, special, Grand Company and collectable shops. The currency manager and inventory supply balances. Shop and unlock details vary by client version. Missing mappings, dynamic or special-event stock, incomplete NPC routes and unknown currency caps may restrict coverage. HQ inputs, compound costs and multi-reward bundles are for reference. Standalone Exchange leaves travel and NPC menu navigation to you. Native vendor and appraiser behavior requires validation in game after API or game updates.
+The client supplies the catalog through Lumina sheets for gil, special, Grand Company and collectable shops. The currency manager and inventory supply balances. Shop and unlock details vary by client version. Missing mappings, dynamic or special-event stock, incomplete NPC routes and unknown currency caps may restrict coverage. HQ inputs, compound costs and multi-reward bundles are for reference. Standalone browsing offers confirmed Lifestream teleports. Opening a shop manually remains your responsibility outside Workshop. Native vendor and appraiser behavior requires validation in game after API or game updates.
 
 ### Automatic deliveries with Workshop
 
@@ -51,11 +65,14 @@ Exchange can confirm only a new item exchange dialog opened directly by the appr
 ## Local APIs
 
 - `Sentinel.SentinelExchange.Summary.v1` returns up to two recently read currency balances with the active shopping list number, list size and saved rewards. Pending transactions take priority, followed by the selected currency, outstanding list prices, gil and Poetics. Custom list names stay private. A Hub poll can request a wallet scan with Exchange closed. It cannot approve or execute a transaction. Stale or unread balances are unavailable.
+- `Sentinel.SentinelExchange.OpenVendorResults.v1` accepts a native item ID and opens the Find vendors page. `Sentinel.SentinelExchange.DrawHub.v1` renders a section inside an active Hub child on the UI thread.
 - `Sentinel.SentinelExchange.Lookup.v1` takes a native item ID as `uint`, opens the reward browser and returns whether the command was accepted.
 - `Sentinel.SentinelExchange.Order.v1` accepts and returns a JSON string on the framework thread. It requires an active character. Allow the game data index to finish loading first. Read requests never authorize a purchase.
 
 | Op | Inputs | Result |
 | --- | --- | --- |
+| vendors | Item or Npc, optional Currency, Shop, Territory and Offset | Up to 128 ranked sources with total count. X/Y/Z are world positions. MapX/MapY are display coordinates. AutoBuy indicates supported shop type only. |
+| material | Unique GUID Id, Item, Shop, Npc, Currency, Territory, Cost, Yield, Quantity, Limit, Reserve, ExpectedHeld | One verified ordinary gil order with live Workshop approval |
 | search | Optional Item, Search, Shop, Currency, Territory, Offset, RestockOnly | Total and Rows with single-payment offers, vendor identity, location, Cost, Yield, Held, Owned, Balance and Cap. RestockOnly filters for supported Mor Dhona rewards and reports AutoBuy eligibility |
 | appraisals | Item | Rows with Shop, Currency, Low, Mid, High, First, Second and Third |
 | deliveryInfo | Item | Verified Mor Dhona appraisal route, NPC, currency, tiers, balance and cap, or Loading or Failed |
@@ -94,4 +111,4 @@ Open **Planner** or use `/sexchange planner`. Select a currency to see estimated
 
 The roadmap uses the number of whole bundles needed and compares offers only within the same currency. Confirm access, prerequisites and current stock before buying. Cap and affordability forecasts use net observed changes over short intervals with at least ten minutes of evidence. This includes any spending or other balance changes between samples. Set an optional expected reward per run to estimate remaining runs. No arbitrary duty yield or unlock state is assumed.
 
-Hub can request evidence-based suggestions, check approved transactions and stop pending work. It cannot start a purchase. A submitted action can still complete in the game. Preference backup contains only tracker dimensions, warning threshold and bag space reserve. Rewind, Inventory and Roster integrations are optional.
+Hub can request evidence-based suggestions, check approved transactions and stop pending work. Recommendations cannot start a purchase. Opening the embedded Exchange controls gives you the same manual approvals as the standalone window. A submitted action can still complete in the game. Preference backup contains only tracker dimensions, warning threshold and bag space reserve. Rewind, Inventory and Roster integrations are optional.
