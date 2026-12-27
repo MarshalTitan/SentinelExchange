@@ -1,6 +1,8 @@
 using Dalamud.Plugin.Services;
 using Dalamud.Utility;
 using Lumina.Excel.Sheets;
+using Lumina.Data.Files;
+using Lumina.Data.Parsing.Layer;
 using System.Numerics;
 
 namespace SentinelExchange;
@@ -30,7 +32,11 @@ internal record Good(uint Id, string Name, uint Icon = 0, string Category = "", 
     }
 }
 internal record Seller(uint Npc, string Name, string Zone = "", uint Territory = 0, uint Map = 0,
-    float X = 0, float Y = 0, Vector3 World = default, string Travel = "", string Region = "");
+    float X = 0, float Y = 0, Vector3 World = default, string Travel = "", string Region = "", uint Teleport = 0, bool Housing = false)
+{
+    public bool Fixed => Npc != 0 && !Housing && Map != 0 && Territory != 0 &&
+        World != default && float.IsFinite(World.X) && float.IsFinite(World.Y) && float.IsFinite(World.Z);
+}
 internal record Price(uint Item, int Cost, int Rating = 0, bool Hq = false);
 internal record Offer(uint Item, int Yield, uint Shop, string Store, Price[] Prices, string Gate = "",
     int Patch = 0, bool Gil = false, bool Hq = false, bool Bundle = false)
@@ -54,6 +60,8 @@ internal sealed class Catalog
     internal Dictionary<uint,Good> Goods = [];
     internal List<Offer> Offers = [];
     internal Dictionary<uint,List<Seller>> Sellers = [];
+    internal Dictionary<(uint Npc,uint Shop),uint> Entrances = [];
+    internal Dictionary<uint,string> Menus = [];
     internal List<Appraisal> Appraisals = [];
     internal Dictionary<uint,Offer[]> ByItem = [];
     internal Dictionary<string,Offer> ByKey = [];
@@ -113,7 +121,12 @@ internal sealed class Catalog
             if(!links.TryGetValue(parent,out var set))links[parent]=set=[];
             set.Add(child);
         }
-        foreach(var m in data.GetExcelSheet<TopicSelect>())foreach(var x in m.Shop)Link(m.RowId,x.RowId);
+        var topics = new HashSet<uint>();
+        foreach(var m in data.GetExcelSheet<TopicSelect>())
+        {
+            topics.Add(m.RowId);
+            foreach(var x in m.Shop)Link(m.RowId,x.RowId);
+        }
         foreach(var m in data.GetExcelSheet<PreHandler>())Link(m.RowId,m.Target.RowId);
         foreach(var m in data.GetExcelSheet<CustomTalk>())
         {
@@ -129,6 +142,8 @@ internal sealed class Catalog
                     foreach(var r in rows)
                     {
                         Link(m.RowId,r.SpecialShop.RowId);
+                        var section=cat.Name.ExtractText();
+                        if(section.Length!=0)db.Menus.TryAdd(r.SpecialShop.RowId,section);
                         if(!db.Inclusion.TryGetValue(r.SpecialShop.RowId,out var shops))db.Inclusion[r.SpecialShop.RowId]=shops=[];
                         shops.Add(m.RowId);
                     }
@@ -217,39 +232,87 @@ internal sealed class Catalog
                 if(known.Contains(id))(found??=[]).Add(id);
                 if(depth<5 && links.TryGetValue(id,out var more))foreach(var next in more)Add(next,depth+1);
             }
-            foreach(var handler in npc.ENpcData)if(handler.RowId!=0)Add(handler.RowId,0);
+            foreach(var handler in npc.ENpcData)
+            {
+                var entry=handler.RowId;
+                if(entry==0)continue;
+                Add(entry,0);
+                if(known.Contains(entry))db.Entrances[(npc.RowId,entry)]=entry;
+                if(topics.Contains(entry) && links.TryGetValue(entry,out var submenu))
+                    foreach(uint shop in submenu)
+                        if(known.Contains(shop))db.Entrances.TryAdd((npc.RowId,shop),entry);
+            }
             if(found!=null)routes[npc.RowId]=found.ToArray();
         }
-        var travel=new List<(uint Map, Vector3 World, string Name)>();
+        var travel=new List<(uint Map, Vector3 World, string Name,uint Id)>();
+        var territories=new HashSet<uint>();
         foreach(var a in data.GetExcelSheet<Aetheryte>())
-            if(a.IsAetheryte)foreach(var level in a.Level)
+        {
+            if(!a.IsAetheryte)continue;
+            territories.Add(a.Territory.RowId);
+            foreach(var level in a.Level)
                 if(level.RowId>0 && level.ValueNullable is {} loc && loc.Map.RowId>0)
-                    travel.Add((loc.Map.RowId,new(loc.X,loc.Y,loc.Z),a.PlaceName.ValueNullable?.Name.ExtractText()??""));
+                    travel.Add((loc.Map.RowId,new(loc.X,loc.Y,loc.Z),a.PlaceName.ValueNullable?.Name.ExtractText()??"",a.RowId));
+        }
         var residents=data.GetExcelSheet<ENpcResident>();
         var positioned=new HashSet<uint>();
-        foreach(var l in data.GetExcelSheet<Level>())
+        void Place(uint npc,TerritoryType t,Map map,Vector3 xyz)
         {
-            cancel.ThrowIfCancellationRequested();
-            if(l.Type!=8 || !routes.TryGetValue(l.Object.RowId,out var shops) || l.Territory.ValueNullable is not {} t)continue;
-            if((l.Map.RowId!=0?l.Map.ValueNullable:t.Map.ValueNullable) is not {} map || map.SizeFactor==0)continue;
-            var pos=MapUtil.WorldToMap(new Vector2(l.X,l.Z),map);
-            var xyz=new Vector3(l.X,l.Y,l.Z);
-            var nearest=travel.Where(v=>v.Map==map.RowId).MinBy(v=>Vector3.DistanceSquared(v.World,xyz)).Name??"";
-            var seller=new Seller(l.Object.RowId,residents.GetRowOrDefault(l.Object.RowId)?.Singular.ExtractText()??"Vendor",
-                t.PlaceName.ValueNullable?.Name.ExtractText()??"",t.RowId,map.RowId,pos.X,pos.Y,xyz,nearest,t.ExVersion.ValueNullable?.Name.ExtractText()??"");
+            if(map.RowId==0 || map.SizeFactor==0 || !routes.TryGetValue(npc,out var shops))return;
+            var pos=MapUtil.WorldToMap(new Vector2(xyz.X,xyz.Z),map);
+            var nearest=travel.Where(v=>v.Map==map.RowId).MinBy(v=>Vector3.DistanceSquared(v.World,xyz));
+            var seller=new Seller(npc,residents.GetRowOrDefault(npc)?.Singular.ExtractText()??"Vendor",
+                t.PlaceName.ValueNullable?.Name.ExtractText()??"",t.RowId,map.RowId,pos.X,pos.Y,xyz,
+                nearest.Name??"",t.ExVersion.ValueNullable?.Name.ExtractText()??"",nearest.Id);
             foreach(var shop in shops)
             {
                 if(!db.Sellers.TryGetValue(shop,out var list))db.Sellers[shop]=list=[];
-                if(!list.Contains(seller))list.Add(seller);
+                if(!list.Any(x=>x.Npc==npc && x.Territory==t.RowId && Vector3.DistanceSquared(x.World,xyz)<1))
+                    list.Add(seller);
             }
-            positioned.Add(l.Object.RowId);
+            positioned.Add(npc);
         }
+        foreach(var l in data.GetExcelSheet<Level>())
+        {
+            cancel.ThrowIfCancellationRequested();
+            if(l.Type!=8 || !routes.ContainsKey(l.Object.RowId) || l.Territory.ValueNullable is not {} t)continue;
+            if((l.Map.RowId!=0?l.Map.ValueNullable:t.Map.ValueNullable) is {} map)
+                Place(l.Object.RowId,t,map,new(l.X,l.Y,l.Z));
+        }
+        // Some fixed merchants appear only in the event layer. Preserve explicit submap placements.
+        foreach(var territory in data.GetExcelSheet<TerritoryType>())
+        {
+            cancel.ThrowIfCancellationRequested();
+            if(!territories.Contains(territory.RowId) && territory.TerritoryIntendedUse.RowId!=14 &&
+                territory.ContentFinderCondition.ValueNullable?.ContentType.RowId is not (26 or 29 or 16))continue;
+            if(territory.Map.ValueNullable is not {} map)continue;
+            var bg=territory.Bg.ExtractText();
+            int split=bg.IndexOf("/level/",StringComparison.Ordinal);
+            if(split<=0)continue;
+            try
+            {
+                var file=data.GetFile<LgbFile>("bg/"+bg[..split]+"/level/planevent.lgb");
+                if(file==null)continue;
+                foreach(var layer in file.Layers)
+                foreach(var entry in layer.InstanceObjects)
+                {
+                    if(entry.AssetType!=LayerEntryType.EventNPC)continue;
+                    var npc=((LayerCommon.ENPCInstanceObject)entry.Object).ParentData.ParentData.BaseId;
+                    if(!routes.ContainsKey(npc)||positioned.Contains(npc))continue;
+                    var at=entry.Transform.Translation;
+                    Place(npc,territory,map,new(at.X,at.Y,at.Z));
+                }
+            }
+            catch(Exception ex) when(ex is not OperationCanceledException) { /* Missing optional layer. Keep sheet locations. */ }
+        }
+        var housing=data.GetSubrowExcelSheet<HousingEmploymentNpcList>().Flatten()
+            .Select(x=>x.MaleENpcBase.RowId).ToHashSet();
         foreach(var (npc,shops) in routes)
             if(!positioned.Contains(npc) && residents.GetRowOrDefault(npc) is {} r)
                 foreach(var shop in shops)
                 {
                     if(!db.Sellers.TryGetValue(shop,out var list))db.Sellers[shop]=list=[];
-                    list.Add(new(npc,r.Singular.ExtractText()));
+                    list.Add(new(npc,r.Singular.ExtractText(),Housing:housing.Contains(npc)));
                 }
         return db;
     }

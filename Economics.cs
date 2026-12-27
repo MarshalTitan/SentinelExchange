@@ -121,7 +121,7 @@ internal sealed partial class Feature
     {
         var r=inFlight;
         if(r==null && !auto)return new("Idle","Exchange");
-        bool review=r?.Status=="Accepted" && !auto && !r.Delivery && !r.Restock;
+        bool review=r?.Status=="Accepted" && !auto && !r.Automatic;
         return new(review?"Waiting":"Running",r==null?"Shopping list":Clean(db.Name(r.Item)),
             review?"Review the exact transaction inside Exchange":r?.Status??"Next approved line",
             ElapsedSeconds:r==null?0:(int)Math.Clamp((Clock()-r.At).TotalSeconds,0,int.MaxValue),CanStop:true);

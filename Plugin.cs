@@ -4,6 +4,7 @@ using System.Text;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.DutyState;
 using Dalamud.Plugin;
+using Dalamud.Game.Gui.ContextMenu;
 using Dalamud.Plugin.Services;
 using SentinelCore.UI;
 using static SentinelCore.UI.Obsidian;
@@ -28,11 +29,12 @@ public sealed class Plugin : IDalamudPlugin
     private readonly SentinelHost host;
     public Plugin(IDalamudPluginInterface pi, ICommandManager commands, IFramework framework,
         IClientState client, IPlayerState player, ICondition conditions, IDataManager data, IGameInventory inventory,
-        IUnlockState unlocks, IGameGui gui, ITextureProvider textures)
+        IUnlockState unlocks, IGameGui gui, ITextureProvider textures,
+        IObjectTable objects, IContextMenu contextMenu, IMarketBoard market)
     {
         var settings = pi.GetPluginConfig() as Settings ?? new();
         feature = new(settings, () => pi.SavePluginConfig(settings), framework, client, player, conditions,
-            data, inventory, unlocks, gui, textures, pi, commands);
+            data, inventory, unlocks, gui, textures, pi, commands, objects, contextMenu, market);
         try
         {
             host = new SentinelHost(pi, commands, "SentinelExchange", "Sentinel Exchange", "/sexchange",
@@ -71,7 +73,8 @@ internal sealed partial class Feature : IDisposable
     internal Feature(Settings options, Action persist, IFramework? framework = null, IClientState? client = null,
         IPlayerState? player = null, ICondition? conditions=null,
         IDataManager? data=null, IGameInventory? inventory=null, IUnlockState? unlocks=null, IGameGui? gui=null,
-        ITextureProvider? textures=null, IDalamudPluginInterface? pi=null, ICommandManager? commands=null)
+        ITextureProvider? textures=null, IDalamudPluginInterface? pi=null, ICommandManager? commands=null,
+        IObjectTable? objects=null,IContextMenu? contextMenu=null,IMarketBoard? market=null)
     {
         settings=options; save=persist;this.framework=framework;this.client=client;this.player=player;
         this.conditions=conditions;this.data=data;this.inventory=inventory;this.unlocks=unlocks;this.gui=gui;
@@ -79,7 +82,9 @@ internal sealed partial class Feature : IDisposable
         this.pi=pi;this.commands=commands;
         if (client != null) client.Logout += Logout;
         if (framework != null) framework.Update += Update;
+        this.objects=objects;
         Connect(pi);
+        RegisterVendors(contextMenu,market);
     }
 
     internal void SelectCharacter(ulong id)
@@ -92,6 +97,7 @@ internal sealed partial class Feature : IDisposable
         Book?.OnLoad();
         notice = "";
         tickAt = 0;
+        ResetVendors();
         Fresh();
         Refresh();
     }
@@ -112,6 +118,7 @@ internal sealed partial class Feature : IDisposable
         if (Book != null)
         {
             Scan(ms);
+            RefreshVendors(ms);
             RecordWallet(Book,ms);
             if (ms >= nextSummary || stock.Ready != publishedBalance)
             {

@@ -15,6 +15,7 @@ internal sealed partial class Feature
 
     public void ExtraDraw()
     {
+        if(Live && loaded)DrawVendorHints();
         if (Book is not { Overlay: true } j || (player != null && !Live))
         {
             overlayFirst = true;

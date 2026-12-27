@@ -250,6 +250,10 @@ internal sealed partial class Feature
             var agent=AgentShop.Instance();
             if(agent==null||!agent->IsAddonShown()||!agent->IsAgentActive()||agent->ItemReceive==null||
                 agent->ItemReceiveCount!=shop->VisibleItemsCount)return false;
+            if(r.Material && (!lease.IsHeld || !AuthorizedDelivery(r) || r.Issued!=submit ||
+                r.Status!=(submit?"Purchasing":"Accepted") || !BoundShop(r,shop,addon) || BlockedShop() ||
+                Visible("SelectIconString") || addon->BuyList==null ||
+                addon->BuyList->GetItemCount()!=shop->VisibleItemsCount))return false;
             int index=-1;
             for(int i=0;i<shop->VisibleItemsCount;i++)
             {
@@ -259,6 +263,9 @@ internal sealed partial class Feature
                 if(offer.ItemId!=r.Item)continue;
                 if(index!=-1||offer.IsHQ||offer.PriceBuy!=o.Prices[0].Cost||agent->ItemReceiveSpan[i].ItemId!=r.Item||
                    offer.StackSize<r.Requested||offer.IsUnique&&(offer.NumOwned>0||r.Requested!=1))return false;
+                if(r.Material && (addon->BuyList->GetItemDisabledState(i) ||
+                    offer.NumOwned!=r.ExpectedHeld || offer.StateRequired!=0 ||
+                    (long)offer.PriceBuy*r.Requested!=r.Limit))return false;
                 index=i;
             }
             if(index<0)return false;
@@ -269,7 +276,23 @@ internal sealed partial class Feature
                 args[0]=new(){Type=AtkValueType.Int,Int=0};
                 args[1]=new(){Type=AtkValueType.Int,Int=index};
                 args[2]=new(){Type=AtkValueType.Int,Int=r.Requested};
-                addon->FireCallback(3,args,false);
+                if(r.Material)
+                {
+                    // Bind a confirmation only if this submission created a new dialog.
+                    var s=materialSession!;
+                    s.Window=addon->Id;
+                    s.Row=shop->VisibleItems[index];
+                    var previous=gui.GetAddonByName<AddonSelectYesno>("SelectYesno");
+                    ushort old=previous==null?(ushort)0:previous->Id;
+                    addon->FireCallback(3,args,false);
+                    var dialog=gui.GetAddonByName<AddonSelectYesno>("SelectYesno");
+                    if(dialog!=null && dialog->Id!=0 && dialog->Id!=old)
+                    {
+                        s.Prompt=dialog->Id;
+                        s.ConfirmUntil=Environment.TickCount64+5000;
+                    }
+                }
+                else addon->FireCallback(3,args,false);
             }
             return true;
         }

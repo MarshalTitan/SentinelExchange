@@ -14,6 +14,8 @@ public sealed class Journal
     public int FreeSlots { get; set; } = 1;
     public int CapWarning { get; set; } = 90;
     public bool ReviewEach { get; set; } = true;
+    public bool ContextVendors {get;set;}=true;
+    public bool VendorTooltips {get;set;}
     public bool Overlay { get; set; }
     public bool OverlayMinimized { get; set; }
     public float? OverlayOpacity { get; set; }
@@ -63,7 +65,7 @@ public sealed class Entry
 }
 internal sealed record Request(string Op,string Id="",string Search="",uint Item=0,uint Currency=0,uint Shop=0,
     int Quantity=0,int Limit=0,int Reserve=0,int Offset=0,uint Territory=0,int MinRating=0,uint Npc=0,int ExpectedHeld=0,
-    bool RestockOnly=false);
+    bool RestockOnly=false,int Cost=0,int Yield=0);
 public sealed class Receipt
 {
     public Guid Id {get;set;}
@@ -90,7 +92,9 @@ public sealed class Receipt
     public uint Npc {get;set;}
     public int ExpectedHeld {get;set;}
     [JsonIgnore] internal bool Delivery => Workshop && TurnIn && Npc!=0;
-    [JsonIgnore] internal bool Restock => Workshop && !TurnIn && Npc!=0;
+    public bool Material {get;set;}
+    [JsonIgnore] internal bool Restock => Workshop && !TurnIn && Npc!=0 && !Material;
+    [JsonIgnore] internal bool Automatic => Delivery || Restock || Material;
     public int Before {get;set;}
     public int Funds {get;set;}
     public int[] AllowedRewards {get;set;}=[];
@@ -105,6 +109,19 @@ public sealed class Receipt
         Review=Status is "Purchasing" or "TurningIn" || Issued;
         Status=status;
         Message=reason;
+    }
+    // Reconciliation never dispatches a second request. Exact, recent deltas only.
+    internal bool Reconcile(int held,int balance, DateTimeOffset now)
+    {
+        if(!Review || !Issued || !Material || !Workshop || TurnIn || Status=="Completed" ||
+           Currency!=1 || Requested is <1 or >99 || Expected!=Limit || Expected<=0 ||
+           now<At || now-At>TimeSpan.FromMinutes(5))return false;
+        string previous=Status;
+        Status="Purchasing";
+        if(!Observe(held,balance,null)){Status=previous;return false;}
+        Review=false;
+        Message="Verified bag and wallet changes after interruption.";
+        return true;
     }
     internal bool Observe(int held,int balance,Entry? line)
     {
@@ -168,6 +185,7 @@ internal static class Policy
     {
         if(!s.Ready||!s.Wallet.TryGetValue(r.Currency,out var funds))return "Balance unavailable";
         if(!db.Goods.TryGetValue(r.Item,out var good)||r.Requested<=0||r.Item==r.Currency||r.Reserve<0)return "Invalid request";
+        if(r.Material && !Feature.ValidAutomaticOrder(r,db,s))return "Material quote, vendor or stock changed";
         r.Balance=r.Funds=funds;
         r.Before=s.Held(r.Item);
         r.Cap=s.Caps.TryGetValue(r.Currency,out int max)?max:null;

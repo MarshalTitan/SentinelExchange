@@ -137,7 +137,7 @@ internal sealed partial class Feature
         c.Text(r.Message,4,484,21,c.Width-10,Ink,true);
         c.Text(pendingInfo!=""?pendingInfo:waiting?"Open the vendor first. Manual verification watches one transaction.":"Do not repeat the purchase. Check the native window.",4,521,18,c.Width-10,Gold);
         float w=(c.Width-20)/3;
-        if(waiting && !r.Delivery && !r.Restock)
+        if(waiting && !r.Automatic)
         {
             if((r.TurnIn||o!=null&&(o.Gil||db.Scrips.Contains(r.Currency)))&&c.Button("go","Submit once",0,561,w,44,color:Mint))Submit(r,true);
             if(c.Button("watch","Verify manual",w+10,561,w,44))Submit(r,false);
@@ -204,7 +204,7 @@ internal sealed partial class Feature
     }
     private void Options(ObsidianCanvas c,Journal j)
     {
-        Heading(c,"Spending settings","A transaction always requires your approval in this session.");
+        Heading(c,"Spending settings","Workshop material orders need separate permission and budgets.");
         int slots=j.FreeSlots,percent=j.CapWarning;
         Field(c,112,"Keep free slots",()=>{if(ImGui.SliderInt("##slots",ref slots,0,139)){j.FreeSlots=slots;Changed();}});
         Field(c,177,"Cap warning",()=>{if(ImGui.SliderInt("##percent",ref percent,1,100,"%d%%")){j.CapWarning=percent;Changed();}});
@@ -215,7 +215,15 @@ internal sealed partial class Feature
         if(c.Button("each",j.ReviewEach?"Each purchase":"Approve list",c.Width-205,393,192,42,color:j.ReviewEach?Mint:Gold))
         {j.ReviewEach=!j.ReviewEach;listPrompt=0;Changed();}
         c.Text("Workshop automation requires a live order and explicit list approval for scrip spending.",14,474,18,c.Width-30,Silver);
-        End(c,506);
+        c.Text(ivl?"Item Vendor Location handles item menus, highlights and tooltips.":"Show Sentinel in supported item menus or add a vendor tooltip.",14,518,18,c.Width-30,Silver);
+        if(!ivl)
+        {
+            if(c.Button("context",j.ContextVendors?"Menus on":"Menus off",14,550,192,43,color:j.ContextVendors?Mint:Silver))
+            {j.ContextVendors=!j.ContextVendors;Changed();}
+            if(c.Button("tooltips",j.VendorTooltips?"Tooltips on":"Tooltips off",222,550,192,43,color:j.VendorTooltips?Mint:Silver))
+            {j.VendorTooltips=!j.VendorTooltips;Changed();}
+        }
+        End(c,ivl?548:607);
     }
     private long peersAt;
     private (string Id,string State,bool Yes,string Text)[] peers=[];
@@ -240,7 +248,7 @@ internal sealed partial class Feature
         }
         c.Cursor(0,109);
         SentinelCore.Navigation.MtrDependency.Draw(pi,c.Scale,
-            "Workshop uses MappingTheRealm for automatic travel. Exchange never moves your character.");
+            "Workshop uses MappingTheRealm for automatic travel. Manual teleports use Lifestream after confirmation.");
         foreach(var p in peers)SentinelStatusCard.DrawPlugin(p.Id,p.Id.Replace("Sentinel","Sentinel "),p.State,p.Yes,false,scale:c.Scale,description:Clean(p.Text,130));
         End(c,(ImGui.GetCursorScreenPos().Y-c.Origin.Y)/c.Scale+12);
     }

@@ -20,7 +20,13 @@ internal sealed partial class Feature
     {
         if(!stock.Ready || !r.Workshop || r.Id==Guid.Empty || r.Item==0 || r.Currency==0 || r.Shop==0 ||
             r.Requested is <1 or >99 || r.ExpectedHeld<0 || r.ExpectedHeld!=stock.Held(r.Item) ||
-            !db.Scrips.Contains(r.Currency))return false;
+            r.Material && r.TurnIn)return false;
+        if(r.Material)return r.Currency==1 && r.MinRating==0 && r.Reserve>=0 && r.Limit>0 &&
+            db.ByKey.TryGetValue(r.Offer,out var line) && line.Item==r.Item && line.Shop==r.Shop &&
+            line.Simple && (long)line.Prices[0].Cost*r.Requested==r.Limit &&
+            db.Sellers.TryGetValue(r.Shop,out var places) &&
+            places.Any(n=>n.Npc==r.Npc && n.Territory==r.Territory && VendorPolicy.Supported(db,line,n));
+        if(!db.Scrips.Contains(r.Currency))return false;
         if(r.Delivery)
             return r.Npc==1013396 && r.Shop==3866626 && r.Requested==1 && r.ExpectedHeld>0 &&
                 r.Limit==0 && r.Reserve==0 && r.MinRating>0 &&
@@ -36,7 +42,7 @@ internal sealed partial class Feature
 
     private bool AuthorizedDelivery(Receipt r)
     {
-        if(!CanStart || client?.TerritoryType!=156 || framework?.IsInFrameworkUpdateThread!=true ||
+        if(!CanStart || client?.TerritoryType!=(r.Material?r.Territory:156u) || framework?.IsInFrameworkUpdateThread!=true ||
             !TravelReleased() || !ValidAutomaticOrder(r,db,stock))return false;
         try
         {
@@ -59,6 +65,11 @@ internal sealed partial class Feature
             { r.Halt(error,StatusOf(error));FinishReceipt(r);return; }
             if(r.Delivery && !Policy.CanSubmitAppraisal(r,db,stock))
             { r.Halt("Check collectability, item count and scrip capacity.");FinishReceipt(r);return; }
+            if(r.Material)
+            {
+                if(OpenMaterial(r,now))Submit(r,true);
+                return;
+            }
             if(r.Delivery ? SelectAppraisal(r,now) : SelectRestock(r,now)) Submit(r,true);
         }
         catch

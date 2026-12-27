@@ -11,7 +11,7 @@ internal sealed partial class Feature
         new(0,"Wallet",ObsidianIcon.Grid), new(1,"Rewards",ObsidianIcon.Star), new(2,"Shopping lists",ObsidianIcon.Bag),
         new(3,"Appraisals",ObsidianIcon.BagCheck), new(4,"History",ObsidianIcon.History),
         new(5,"Plugins",ObsidianIcon.Layers,true),new(6,"Settings",ObsidianIcon.Tune),
-        new(7,"Planner",ObsidianIcon.Calendar)
+        new(7,"Planner",ObsidianIcon.Calendar),new(8,"Find vendors",ObsidianIcon.Target)
     ];
     private static readonly string[] Groups=["All categories","Mounts","Minions","Hairstyles","Emotes","Orchestrion rolls","Triple Triad","Bardings","Fashion accessories","Facewear","Equipment","Housing","Materials","Bait","Materia","Framer’s kits","Other"];
     private static readonly string[] Filters=["All rewards","Missing unlocks","Unlocked or held","Affordable now","Almost affordable","Wishlist","Missing and affordable"];
@@ -80,6 +80,13 @@ internal sealed partial class Feature
         var input=args.Trim().ToLowerInvariant();
         if(input=="stop"){StopPending("Stopped by player. Check any open purchase prompt.");return true;}
         if(input=="overlay"&&Book is {} j){j.Overlay=!j.Overlay;Changed();return true;}
+        if(input=="vendors" || input.StartsWith("vendors "))
+        {
+            ResetSources();
+            vendorTerm=Clean(input.Length>8?input[8..]:"");
+            settings.Page=8;
+            SaveSoon();return false;
+        }
         if(input.StartsWith("item ")&&uint.TryParse(input[5..],out var id))Browse(item:id);
         else settings.Page=input switch{"rewards"=>1,"list" or "review"=>2,"appraisals"=>3,"history"=>4,"plugins"=>5,"planner"=>7,"settings"=>6,_=>0};
         SaveSoon();return false;
@@ -100,6 +107,14 @@ internal sealed partial class Feature
         {
             c.Cursor(x, y - size / 2);
             gameIcons.Draw(GameIconKind.Item, id, new Vector2(size * c.Scale));
+            if(ImGui.BeginPopupContextItem("##vendor"+id))
+            {
+                if(ImGui.Selectable("Sentinel · Find Vendors"))
+                {
+                    ResetSources();vendorTerm=id.ToString();settings.Page=8;SaveSoon();
+                }
+                ImGui.EndPopup();
+            }
             if(ImGui.IsItemHovered())
             {
                 var offers=db.ByItem.GetValueOrDefault(id)??[];
@@ -174,6 +189,7 @@ internal sealed partial class Feature
             case 5:Plugins(c);break;
             case 6:Options(c,j);break;
             case 7:Planner(c,j);break;
+            case 8:Vendors(c,j);break;
             default:Wallet(c,j);break;
         }
     }
@@ -298,6 +314,8 @@ internal sealed partial class Feature
         else {c.Text("Multiple costs, HQ and bundles with multiple rewards are for reference only.",5,y+18,18,c.Width-10,Gold);y+=56;}
         if(c.Button("cost","Compare acquisition costs",4,y,302,43))
         {budgetId=o.Prices.FirstOrDefault()?.Item??0; goalOffset=0; compareId=o.Item;settings.Page=7;}
+        if(c.Button("morevendors","Find vendors",c.Width-200,y,195,43))
+        {ResetSources();vendorTerm=o.Item.ToString();settings.Page=8;SaveSoon();}
         y+=55;
         float w=(c.Width-30)/4;
         var names=new[]{"Goals","Workshop","Glamour","Atlas"};

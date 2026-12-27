@@ -1,6 +1,7 @@
 using Dalamud.Plugin;
 using Newtonsoft.Json;
 using SentinelCore;
+using SentinelCore.Ipc;
 
 namespace SentinelExchange;
 
@@ -20,11 +21,15 @@ internal sealed partial class Feature
         ConnectPlan(game);
         try
         {
-            var orders=game.GetIpcProvider<string,string>("Sentinel.SentinelExchange.Order.v1");
+            var orders=game.GetIpcProvider<string,string>(Production.VendorOrder);
             orders.RegisterFunc(payload=>Handle(payload));releases.Push(orders.UnregisterFunc);
             var lookup=game.GetIpcProvider<uint,bool>("Sentinel.SentinelExchange.Lookup.v1");
             lookup.RegisterFunc(id=>id>0 && Live && framework?.IsInFrameworkUpdateThread==true && commands?.ProcessCommand($"/sexchange item {id}")==true);
             releases.Push(lookup.UnregisterFunc);
+            var results=game.GetIpcProvider<uint,bool>(Production.VendorSearch);
+            results.RegisterFunc(OpenVendors);releases.Push(results.UnregisterFunc);
+            var hub=game.GetIpcProvider<string,bool>("Sentinel.SentinelExchange.DrawHub.v1");
+            hub.RegisterFunc(DrawHub);releases.Push(hub.UnregisterFunc);
         }
         catch { Tell("Optional IPC unavailable."); }
     }
@@ -47,8 +52,8 @@ internal sealed partial class Feature
             var q=JsonConvert.DeserializeObject<Request>(payload,new JsonSerializerSettings{MaxDepth=4,TypeNameHandling=TypeNameHandling.None});
             if(q==null || q.Search?.Length>100 || q.Offset<0)return Failure("Invalid request.");
             wantedUntil=Environment.TickCount64+5000;
-            bool mutating=q.Op is "buy" or "turnin" or "deliver" or "restock" or "status" or "cancel";
-            if(q.Op is not ("deliver" or "restock") && (q.Npc!=0 || q.ExpectedHeld!=0))return Failure("Unexpected delivery parameters.",q.Id);
+            bool mutating=q.Op is "buy" or "turnin" or "deliver" or "restock" or "material" or "status" or "cancel";
+            if(q.Op is not ("deliver" or "restock" or "material" or "vendors") && (q.Npc!=0 || q.ExpectedHeld!=0))return Failure("Unexpected delivery parameters.",q.Id);
             Guid key=default;
             if(mutating)
             {
@@ -57,17 +62,26 @@ internal sealed partial class Feature
                 {
                     if(!existing.Workshop)return Failure("Transaction not found.",q.Id);
                     if(q.Op=="cancel"&&existing==inFlight)StopPending("Cancelled by Workshop. Verify any outstanding in-game prompt.");
-                    if(q.Op is "buy" or "turnin" or "deliver" or "restock" && (existing.Item!=q.Item||existing.Currency!=q.Currency||existing.Shop!=q.Shop||
+                    if(q.Op is "buy" or "turnin" or "deliver" or "restock" or "material" && (existing.Item!=q.Item||existing.Currency!=q.Currency||existing.Shop!=q.Shop||
                         existing.Npc!=q.Npc||existing.ExpectedHeld!=q.ExpectedHeld||existing.Delivery!=(q.Op=="deliver")||
+                        existing.Material!=(q.Op=="material") ||
+                        existing.Material && (existing.Territory!=q.Territory || q.Yield!=1 || (long)q.Cost*q.Quantity!=q.Limit) ||
                         existing.Restock!=(q.Op=="restock")||existing.TurnIn!=(q.Op is "deliver" or "turnin")||existing.Requested!=q.Quantity||existing.Limit!=q.Limit||existing.Reserve!=q.Reserve||existing.MinRating!=q.MinRating))
                         return Failure("Transaction ID already used for another request.",q.Id);
+                    if(q.Op=="status" && existing.Review && existing.Material && inFlight==null)
+                        TryReconcile(j,existing);
                     return Json(existing);
                 }
                 if(q.Op is "cancel" or "status")return Failure("Transaction not found.",q.Id);
             }
             if(!loaded||framework!=null&&!Ready)return Failure("Shop index or character data unavailable. Retry after loading.",q.Id,
-                q.Op=="deliveryInfo"&&!failed?"Loading":"Failed");
+                (q.Op is "deliveryInfo" or "vendors")&&!failed?"Loading":"Failed");
             if(framework!=null&&q.Op=="search"&&(!stock.Ready||q.RestockOnly))stock=Capture();
+            if(q.Op=="vendors")
+            {
+                if(framework!=null)stock=Capture();
+                return VendorRows(q);
+            }
             if(q.Op=="appraisals")
             {
                 var rows=db.Appraisals.Where(a=>a.Item==q.Item).Select(a=>new
@@ -101,6 +115,7 @@ internal sealed partial class Feature
                 return Json(new {Status="Completed",Message="",Total=total,Rows=rows});
             }
             if(framework!=null)stock=Capture();
+            if(q.Op=="material")return RequestMaterial(j,q,key);
             if(!stock.Ready)return Failure("Inventory unavailable.",q.Id);
             if(q.Op=="deliveryInfo")return DeliveryInfo(q.Item);
             if(q.Op=="balance")return Funds(q.Currency) is int balance?
@@ -142,7 +157,7 @@ internal sealed partial class Feature
     private void Begin(Journal j,Receipt r)
     {
         if(inFlight!=null||j.History.ContainsKey(r.Id)) {r.Halt("A transaction is already pending.");return;}
-        if(j.History.Values.Any(x=>x.Review && x.Item==r.Item))
+        if(j.History.Values.Any(x=>x.Review && (x.Item==r.Item || (x.Material && x.Currency==r.Currency))))
         {r.Halt("Review the previous interrupted transaction in History.");return;}
         var error=Policy.Check(r,db,stock,j,Ownership(r.Item));
         if(error!=null)r.Halt(error,StatusOf(error));
@@ -164,6 +179,7 @@ internal sealed partial class Feature
     }
     private void FinishReceipt(Receipt r)
     {
+        if(r.Material && r.Status=="Completed")CloseMaterialShop(r);
         RecordReceipt(r);
         inFlight=null;
         lease.Release();
@@ -175,7 +191,7 @@ internal sealed partial class Feature
     private void Submit(Receipt r,bool native)
     {
         if(Book is not {} j||!CanStart||r.Status!="Accepted"||r!=inFlight)return;
-        if((r.Delivery||r.Restock) && (!native || !lease.IsHeld || !AuthorizedDelivery(r)))
+        if(r.Automatic && (!native || !lease.IsHeld || !AuthorizedDelivery(r)))
         { r.Halt("Workshop authorization ended.");FinishReceipt(r);return; }
         bool hasLease=false;
         try
@@ -256,11 +272,16 @@ internal sealed partial class Feature
         }
         if(r.Status=="Accepted")
         {
-            if(r.Delivery||r.Restock)ProcessDelivery(j,r,ms);
+            if(r.Automatic)ProcessDelivery(j,r,ms);
             return;
         }
         stock=Capture();
         if(!stock.Ready||Funds(r.Currency) is not int balance)return;
+        if(r.Material && r.Status=="Purchasing" && stock.Held(r.Item)==r.Before && balance==r.Funds && AuthorizedDelivery(r))
+        {
+            try { CheckMaterialPrompt(r,ms); }
+            catch { r.Halt("Check the gil purchase and your balance.");FinishReceipt(r);return; }
+        }
         if(r.Restock && r.Status=="Purchasing" && stock.Held(r.Item)==r.Before && balance==r.Funds && AuthorizedDelivery(r))
         {
             try { CheckRestockPrompt(r,ms); }
