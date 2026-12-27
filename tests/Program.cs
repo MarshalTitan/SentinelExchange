@@ -3,7 +3,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 int checks=0;
-AppraiserTests.Run(); RestockShopTests.Run();
+AppraiserTests.Run(); RestockShopTests.Run(); VendorTests.Run();
 void Check(bool pass,string reason)
 {
     if(!pass)throw new InvalidOperationException(reason);

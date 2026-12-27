@@ -129,7 +129,7 @@ internal sealed partial class Feature
         }
         teleportConfirm=0;
         stock=Capture();
-        if(Funds(1) is not int gil || gil<cost || Book?.Budgets.GetValueOrDefault(1) is {} budget && !budget.Allows(gil,cost))
+        if(Funds(1) is not int gil || gil<cost || Book?.Budgets.GetValueOrDefault(1u) is {} budget && !budget.Allows(gil,cost))
         {Tell("Check your wallet and gil reserve.");return;}
         try
         {
