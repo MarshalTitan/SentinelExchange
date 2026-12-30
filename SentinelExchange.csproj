@@ -1,10 +1,10 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
   <PropertyGroup>
-    <Version>0.3.0.0</Version>
+    <Version>0.3.0.1</Version>
     <Author>MTitan</Author>
     <Name>Sentinel Exchange</Name>
     <Punchline>Find affordable rewards and manage currency spending.</Punchline>
-    <Description>Find item vendors and compare prices with /sexchange vendors. Browse from Hub, share locations and manage shopping lists. Workshop can hand off approved gil material orders at supported shops, with exact price and receipt checks. Includes shared appearance controls and optional Item Vendor Location integration.</Description>
+    <Description>When opened in Hub, Exchange now uses Hub’s theme and scale for the vendor and shopping panels. Find item vendors and compare prices with /sexchange vendors. Browse from Hub, share locations and manage shopping lists. Workshop can hand off approved gil material orders at supported shops, with exact price and receipt checks. Includes shared appearance controls and optional Item Vendor Location integration.</Description>
     <RepoUrl>https://github.com/MarshalTitan/SentinelExchange</RepoUrl>
     <IconUrl>https://raw.githubusercontent.com/MarshalTitan/SentinelExchange/main/assets/icon.png</IconUrl>
     <Tags>sentinel;utility;exchange</Tags>
@@ -20,7 +20,7 @@
     <Compile Remove="tests/**/*.cs" />
     <InternalsVisibleTo Include="Tests" />
     <None Include="assets/icon.png" CopyToOutputDirectory="PreserveNewest" />
-    <PackageReference Include="MarshalTitan.SentinelCore" Version="[0.11.0.1]" />
-    <PackageReference Include="MarshalTitan.SentinelCore.UI" Version="[0.11.0.1]" />
+    <PackageReference Include="MarshalTitan.SentinelCore" Version="[0.12.0.2]" />
+    <PackageReference Include="MarshalTitan.SentinelCore.UI" Version="[0.12.0.2]" />
   </ItemGroup>
 </Project>

@@ -112,3 +112,7 @@ Open **Planner** or use `/sexchange planner`. Select a currency to see estimated
 The roadmap uses the number of whole bundles needed and compares offers only within the same currency. Confirm access, prerequisites and current stock before buying. Cap and affordability forecasts use net observed changes over short intervals with at least ten minutes of evidence. This includes any spending or other balance changes between samples. Set an optional expected reward per run to estimate remaining runs. No arbitrary duty yield or unlock state is assumed.
 
 Hub can request evidence-based suggestions, check approved transactions and stop pending work. Recommendations cannot start a purchase. Opening the embedded Exchange controls gives you the same manual approvals as the standalone window. A submitted action can still complete in the game. Preference backup contains only tracker dimensions, warning threshold and bag space reserve. Rewind, Inventory and Roster integrations are optional.
+
+## 0.3.0.1 · Appearance
+
+When opened in Hub, Exchange now uses Hub’s theme and scale for the vendor and shopping panels.
