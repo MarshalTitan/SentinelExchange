@@ -19,9 +19,10 @@ internal sealed partial class Feature
     private readonly System.Collections.Concurrent.ConcurrentDictionary<(uint,bool),Quote> marketPrices=[];
     private bool ivl;
     private uint markItem,markNpc,markShop;
-    private long markUntil,watchAt,faresAt,teleportUntil;
-    private uint lastWorld,teleportConfirm;
-    private int teleportCost;
+    private long markUntil,watchAt,faresAt,travelReadAt;
+    private uint lastWorld,vendorZone;
+    private FareApproval? approval;
+    private readonly VendorTravel vendorTravel=new();
     private string tooltip="";
     private uint tooltipId;
     private string[] supplement=[];
@@ -42,8 +43,10 @@ internal sealed partial class Feature
     }
     private void ResetVendors()
     {
-        markItem=markNpc=markShop=lastWorld=tooltipId=teleportConfirm=supplementItem=supplementNpc=0;
-        watchAt=faresAt=markUntil=teleportUntil=0;
+        markItem=markNpc=markShop=lastWorld=tooltipId=vendorZone=supplementItem=supplementNpc=0;
+        watchAt=faresAt=markUntil=travelReadAt=0;
+        approval=null;
+        vendorTravel.Reset();
         marketPrices.Clear();
         fares.Clear();
         materialSession=null;
@@ -73,6 +76,22 @@ internal sealed partial class Feature
 
     private void RefreshVendors(long now)
     {
+        if(vendorTravel.Active && now>=travelReadAt)
+        {
+            travelReadAt=now+200;
+            bool ready=Ready && objects?.LocalPlayer is {IsTargetable:true,IsCasting:false} && LifestreamReady();
+            if(vendorTravel.Update(now,client?.TerritoryType??0,ready))
+                Tell("Teleport unconfirmed. Check your location before retrying.");
+            if(!vendorTravel.Active)watchAt=rankAt=faresAt=0;
+        }
+        uint zone=client?.TerritoryType??0;
+        if(zone!=vendorZone)
+        {
+            vendorZone=zone;
+            watchAt=rankAt=faresAt=0;
+            fares.Clear();
+            approval=null;
+        }
         if(watchAt>now)return;
         watchAt=now+1500;
         uint world=objects?.LocalPlayer?.CurrentWorld.RowId??0;
@@ -81,7 +100,9 @@ internal sealed partial class Feature
             lastWorld=world;
             marketPrices.Clear();
             fares.Clear();
-            markNpc=teleportConfirm=0;
+            markNpc=0;
+            approval=null;
+            rankAt=faresAt=0;
         }
         bool previousIvl=ivl;
         try { ivl=pi?.GetIpcSubscriber<uint,bool>("ItemVendorLocation.HasVendors").HasFunction==true; }
@@ -97,6 +118,7 @@ internal sealed partial class Feature
         {
             faresAt=now+10000;
             ReadFares();
+            rankAt=0;
         }
         if(Ready && loaded && inFlight==null && Book is {} book &&
             book.History.Values.LastOrDefault(r=>r.Material && r.Review && Clock()-r.At<TimeSpan.FromMinutes(5)) is {} ticket)
@@ -119,29 +141,44 @@ internal sealed partial class Feature
         catch {fares.Clear();}
     }
 
+    private bool LifestreamReady()
+    {
+        try
+        {
+            var gate=pi?.GetIpcSubscriber<bool>("Lifestream.IsBusy");
+            return gate?.HasFunction==true && !gate.InvokeFunc();
+        }
+        catch{return false;}
+    }
+
     private void Travel(Seller n)
     {
-        if(pi==null || !CanStart || !n.Fixed || n.Teleport==0 || client?.TerritoryType==n.Territory ||
+        var previous=approval;
+        approval=null;
+        uint origin=client?.TerritoryType??0,world=objects?.LocalPlayer?.CurrentWorld.RowId??0;
+        if(pi==null || !CanStart || !n.Fixed || n.Teleport==0 || origin==n.Territory || world==0 ||
+            objects?.LocalPlayer is not {IsTargetable:true,IsCasting:false} || vendorTravel.Active ||
             inFlight!=null || auto || !TravelReleased() || SentinelActivityLease.CurrentOwner.Length>0)
         { Tell("Finish other activity or travel first.");return; }
+        if(!LifestreamReady()){Tell("Lifestream is busy or unavailable.");return;}
         ReadFares();
+        rankAt=0;
         if(!fares.TryGetValue(n.Teleport,out int cost)){Tell("Aetheryte unavailable. Check attunement.");return;}
         long now=Environment.TickCount64;
-        if(teleportConfirm!=n.Teleport || teleportCost!=cost || teleportUntil<now)
+        if(previous?.Matches(n,origin,world,cost,now)!=true)
         {
-            teleportConfirm=n.Teleport;
-            teleportCost=cost;
-            teleportUntil=now+8000;
+            approval=new(n,origin,world,cost,now+8000);
             Tell($"Confirm travel to {n.Travel} for up to {cost:N0} gil.");
             return;
         }
-        teleportConfirm=0;
         stock=Capture();
         if(Funds(1) is not int gil || gil<cost || cost>0 && Book?.Budgets.GetValueOrDefault(1u) is {} budget && !budget.Allows(gil,cost))
         {Tell("Check your wallet and gil reserve.");return;}
         try
         {
-            if(pi.GetIpcSubscriber<uint,byte,bool>("Lifestream.Teleport").InvokeFunc(n.Teleport,0))
+            if(vendorTravel.TryStart(n.Territory,now,()=>CanAct && client?.TerritoryType==origin &&
+                objects?.LocalPlayer?.CurrentWorld.RowId==world && inFlight==null && !auto && LifestreamReady() &&
+                pi.GetIpcSubscriber<uint,byte,bool>("Lifestream.Teleport").InvokeFunc(n.Teleport,0)))
             {Locate(n,true);Tell("Teleport requested. Follow the flag to the merchant.");return;}
         }
         catch { }

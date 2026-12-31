@@ -30,7 +30,8 @@ internal sealed partial class Feature
     }
     private bool Ready => Live && client!.TerritoryType!=0 && !client.IsPvP && conditions!=null
         && !conditions[ConditionFlag.BetweenAreas] && !conditions[ConditionFlag.BetweenAreas51];
-    private bool CanStart => Ready && !conditions![ConditionFlag.Crafting] && !conditions[ConditionFlag.Gathering] &&
+    private bool CanStart => !vendorTravel.Active && CanAct;
+    private bool CanAct => Ready && !conditions![ConditionFlag.Crafting] && !conditions[ConditionFlag.Gathering] &&
         !conditions[ConditionFlag.InCombat] && !conditions[ConditionFlag.DutyRecorderPlayback] &&
         !conditions[ConditionFlag.WatchingCutscene] && !conditions[ConditionFlag.OccupiedInCutSceneEvent] &&
         !conditions[ConditionFlag.Unconscious] && !conditions[ConditionFlag.Mounted];

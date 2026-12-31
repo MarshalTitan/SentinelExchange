@@ -112,8 +112,11 @@ internal sealed partial class Feature : IDisposable
         if (id != character) SelectCharacter(id);
         if (Book != null && ms >= tickAt)
         {
+            // Revisit pending receipts on the existing 250 ms cadence. Wake
+            // at the approved batch deadline instead of up to a second later.
             tickAt = ms + (inFlight == null ? 1000 : 250);
             Tick(Book);
+            if(auto && inFlight==null && nextAutomatic>ms)tickAt=nextAutomatic;
         }
         if (Book != null)
         {

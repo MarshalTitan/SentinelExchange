@@ -16,6 +16,7 @@ internal sealed partial class Feature
         reverse=permanent=openAccess=affordableOnly=truncatedMatches=false;
         vendorTerm="";
         rankAt=vendorPage=0;
+        approval=null;
         matches=[];
         supplementItem=supplementNpc=0;
         supplement=[];
@@ -45,7 +46,7 @@ internal sealed partial class Feature
         Heading(c,"Find vendors","Search is read-only. Confirm travel separately. Select Details to inspect an offer.",162);
         if(c.Button("reset","Reset",c.Width-135,10,126,43))ResetSources();
         const float bar=210;
-        void ResetPage(){vendorPage=0;rankAt=0;teleportConfirm=0;}
+        void ResetPage(){vendorPage=0;rankAt=0;approval=null;}
         if(Search(c,105,reverse?"NPC name or ID":"Item name or ID",ref vendorTerm,bar))ResetPage();
         if(c.Button("reverse",reverse?"NPC stock":"Item search",c.Width-bar+3,105,bar-10,40,color:Mint))
         { reverse=!reverse;ResetPage(); }
@@ -131,7 +132,8 @@ internal sealed partial class Feature
                         ImGui.SetClipboardText($"{db.Name(o.Item)} · {n.Name} · {o.Store} · {n.Zone} (X {n.X:F1}, Y {n.Y:F1})");
                         Tell("Location copied for sharing.");
                     }
-                    if(!hit.Local && n.Teleport!=0 && Button(3,teleportConfirm==n.Teleport && now<=teleportUntil?"Confirm":"Teleport"))Travel(n);
+                    if(n.Fixed && n.Territory!=client?.TerritoryType && n.Teleport!=0 &&
+                        Button(3,approval?.Matches(n,client?.TerritoryType??0,objects?.LocalPlayer?.CurrentWorld.RowId??0,hit.Fare,now)==true?"Confirm":"Teleport"))Travel(n);
                 }
                 if(o.Simple && Button(0,"Add to list",51))
                 {

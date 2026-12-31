@@ -30,14 +30,17 @@ internal static class VendorPolicy
         return (int)Math.Min(int.MaxValue,count*o.Yield);
     }
 
+    private static (uint,uint,uint,Vector3) Stop(Seller n)=>(n.Npc,n.Territory,n.Map,n.World);
+
     internal static IEnumerable<Source> Rank(Catalog db,Snapshot stock,IEnumerable<Offer> offers,uint territory,Vector3? player,
-        IReadOnlyDictionary<uint,int> fares, IEnumerable<uint> list)
+        IReadOnlyDictionary<uint,int> fares, IEnumerable<Offer> list)
     {
-        var other=new Dictionary<uint,int>();
-        foreach(var id in list.Distinct())
-        foreach(var npc in (db.ByItem.GetValueOrDefault(id)??[]).SelectMany(o=>db.Sellers.GetValueOrDefault(o.Shop)??[])
-            .Select(n=>n.Npc).Distinct())
-            other[npc]=other.GetValueOrDefault(npc)+1;
+        // Count the selected offers at this physical counter, never another shop
+        // selling the same item for a different currency or another copy of the NPC.
+        var other=new Dictionary<(uint,uint,uint,Vector3),int>();
+        foreach(var item in list.Where(o=>o.Simple && o.Gate.Length==0 && Affordable(o,stock)>0).GroupBy(o=>o.Item))
+        foreach(var stop in item.SelectMany(o=>db.Sellers.GetValueOrDefault(o.Shop)??[]).Where(n=>n.Fixed).Select(Stop).Distinct())
+            other[stop]=other.GetValueOrDefault(stop)+1;
         IEnumerable<Source> All()
         {
             foreach(var o in offers)
@@ -51,16 +54,17 @@ internal static class VendorPolicy
                 foreach(var n in sellers)
                 {
                     bool here=n.Fixed&&territory==n.Territory;
-                    int? fare=here?0:fares.TryGetValue(n.Teleport,out var gil)?gil:null;
+                    int? fare=here?0:n.Teleport!=0 && fares.TryGetValue(n.Teleport,out var gil) && gil>=0?gil:null;
                     var distance=here&&player.HasValue?Vector3.Distance(player.Value,n.World):float.PositiveInfinity;
-                    yield return new(o,n,affordable,fare,distance,other.GetValueOrDefault(n.Npc));
+                    yield return new(o,n,affordable,fare,float.IsFinite(distance)?distance:float.PositiveInfinity,other.GetValueOrDefault(Stop(n)));
                 }
             }
         }
-        return All().DistinctBy(x=>(x.Offer.Key,x.Seller.Npc,x.Seller.Map,x.Seller.World))
+        return All().DistinctBy(x=>(x.Offer.Key,Stop(x.Seller)))
             .OrderBy(x=>!x.Seller.Fixed).ThenBy(x=>x.Affordable is not >0)
-            .ThenBy(x=>x.Seasonal).ThenByDescending(x=>x.Shared)
-            .ThenBy(x=>x.Fare==null).ThenBy(x=>x.Cost).ThenBy(x=>x.Distance)
+            .ThenBy(x=>x.Seasonal).ThenBy(x=>x.Offer.Gate.Length!=0)
+            .ThenBy(x=>x.Seller.Territory!=territory).ThenBy(x=>x.Fare==null)
+            .ThenByDescending(x=>x.Shared).ThenBy(x=>x.Cost).ThenBy(x=>x.Distance)
             .ThenBy(x=>x.Seller.Npc);
     }
 }
@@ -69,8 +73,9 @@ internal sealed partial class Feature
 {
     private IEnumerable<Source> Rank(IEnumerable<Offer> offers) =>
         VendorPolicy.Rank(db,stock,offers,client?.TerritoryType??0,objects?.LocalPlayer?.Position,fares,
-            Book?.Current.Lines.Where(l=>l.Enabled && db.ByKey.ContainsKey(l.Offer))
-                .Select(l=>db.ByKey[l.Offer].Item)??[]);
+            Book?.Current.Lines.Where(l=>l.Enabled && db.ByKey.TryGetValue(l.Offer,out var o) &&
+                l.Left(stock.Held(o.Item))>0 && (!l.SkipOwned || Ownership(o.Item)!=true))
+                .Select(l=>db.ByKey[l.Offer])??[]);
 
     // Read only. Vendor prices never grant a Workshop order or transaction.
     private string VendorRows(Request q)

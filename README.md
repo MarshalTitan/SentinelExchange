@@ -1,5 +1,13 @@
 # Sentinel Exchange
 
+## Vendor travel
+
+Find vendors now prefers eligible local counters and groups outstanding, affordable list items by the actual shop and physical NPC location. It excludes gated offers from grouping. Distance is straight-line, without a pathfinding guarantee. Zone changes refresh rankings and fares. Existing payment approvals, limits and batch intervals still apply.
+
+Confirm the exact merchant, fare and departure within eight seconds. The optional teleport requires an idle Lifestream provider with a working busy check. Exchange reserves activity and navigation for that one request, releases on a ready arrival, and never retries a failed or unconfirmed trip. A timeout after 45 seconds releases ownership. Check your location before retrying. Walking to the merchant remains manual outside an authorized Workshop order.
+
+During a confirmed trip, the read-only `Sentinel.SentinelExchange.Navigation.State.v1` endpoint reports external teleport ownership to Hub. It excludes the merchant, fare and destination and returns no data in privacy mode or after release.
+
 ## 0.3.0.0 · Vendor discovery and Workshop handoff
 
 Open **Hub → Exchange → Find vendors**, choose **Find vendors** inside Exchange, or use `/sexchange vendors 901` with an item ID or name. Switch **Item search** to **NPC stock** to search by NPC ID or name. The browser groups identical offers and supports fixed locations, no known access gates and affordability filters. Broad matches display the first 500 offers. Narrow the search to see more. An unknown access rule or price is never treated as proof of access or a free item.

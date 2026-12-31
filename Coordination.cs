@@ -30,6 +30,11 @@ internal sealed partial class Feature
             results.RegisterFunc(OpenVendors);releases.Push(results.UnregisterFunc);
             var hub=game.GetIpcProvider<string,bool>(Production.DrawHub("SentinelExchange"));
             hub.RegisterFunc(DrawHub);releases.Push(hub.UnregisterFunc);
+            var travel=game.GetIpcProvider<string>("Sentinel.SentinelExchange.Navigation.State.v1");
+            travel.RegisterFunc(()=>framework?.IsInFrameworkUpdateThread==true && Live &&
+                vendorTravel.Status(client?.TerritoryType??0) is {} state && !SentinelCore.UI.PlanningPort.Private(game)
+                ? Json(state) : "");
+            releases.Push(travel.UnregisterFunc);
         }
         catch { Tell("Optional IPC unavailable."); }
     }
@@ -38,6 +43,7 @@ internal sealed partial class Feature
         stopping.Cancel();
         while(releases.TryPop(out var f))try{f();}catch{ }
         lease.Dispose();
+        vendorTravel.Dispose();
     }
 
     private static string Json(object o)=>JsonConvert.SerializeObject(o);

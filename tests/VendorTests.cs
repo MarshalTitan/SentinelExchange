@@ -23,9 +23,54 @@ internal static class VendorTests
         db.Sellers[3]=[seller,seller,nearby,seller with {Npc=103,World=default},new(104,"House",Housing:true)];
         db.Entrances[(101,3)]=3;
         db.Entrances[(102,3)]=4;
-        var quoted=VendorPolicy.Rank(db,stock,[good],33,nearby.World,new Dictionary<uint,int>(),[901]).ToArray();
+        var quoted=VendorPolicy.Rank(db,stock,[good],33,nearby.World,new Dictionary<uint,int>(),[good]).ToArray();
         Check(quoted.Length==4 && quoted[0].Seller==nearby && quoted[0].Fare==0 && quoted[0].Shared==1,"one distinct location per offer and local distance");
         Check(quoted.Count(x=>VendorPolicy.Supported(db,x.Offer,x.Seller))==2,"no automation from housing or unknown coordinates");
+        var remote=seller with {Territory=51};
+        var extra=good with {Shop=25,Item=904};
+        db.Sellers[3].Add(remote);
+        db.Sellers[25]=[remote,remote];
+        var stops=VendorPolicy.Rank(db,stock,[good],33,nearby.World,new Dictionary<uint,int>{{55,3}},
+            [good,extra,extra,extra with {Gate="Seasonal event",Item=910},extra with {Prices=[new(1,int.MaxValue)],Item=911}]).ToArray();
+        Check(stops[0].Seller==nearby && stops[0].Shared==1 && stops.Single(x=>x.Seller==remote).Shared==2,
+            "local first, no merged NPC across zones, duplicate, gated or unaffordable lines");
+        db.Sellers[25].Add(seller);
+        Check(VendorPolicy.Rank(db,stock,[good],33,nearby.World,new Dictionary<uint,int>(),[good,extra]).First().Seller==seller,
+            "prefer a compatible combined local stop");
+        db.Sellers[3].Remove(remote);
+        db.Sellers.Remove(25);
+        var confirm=new FareApproval(seller,8,9,70,8000);
+        Check(confirm.Matches(seller,8,9,70,8000) && !confirm.Matches(nearby,8,9,70,7100) &&
+            !confirm.Matches(seller,8,9,71,7100) && !confirm.Matches(seller,8,9,70,8001) &&
+            !confirm.Matches(seller,8,19,70,7100) && !confirm.Matches(seller,18,9,70,7100),
+            "confirm exact counter, zone, world, quote and deadline");
+        using(var visit=new VendorTravel())
+        using(var activity=new SentinelCore.SentinelActivityLease("SentinelWorkshop"))
+        using(var path=new SentinelCore.Navigation.MtrLease("SentinelWorkshop",15))
+        {
+            int calls=0;
+            bool Send(){calls++;return true;}
+            Check(activity.TryAcquire() && !visit.TryStart(33,0,Send) && activity.IsHeld && Feature.TravelReleased(),
+                "busy activity prevents travel");
+            activity.Release();
+            Check(path.Acquire() && !visit.TryStart(33,0,Send) && path.Held && calls==0 && SentinelCore.SentinelActivityLease.CurrentOwner=="",
+                "busy path prevents travel without leaking activity");
+            path.Release();
+            Check(!visit.TryStart(33,0,()=>false) && Feature.TravelReleased() && !visit.Active,"refused dispatch releases");
+            try{visit.TryStart(33,0,()=>throw new IOException());}catch(IOException){}
+            Check(!visit.Active && Feature.TravelReleased() && SentinelCore.SentinelActivityLease.CurrentOwner=="","failed dispatch releases both leases");
+            Check(visit.TryStart(33,0,Send) && !visit.TryStart(33,100,Send) && calls==1 && !Feature.TravelReleased(),
+                "one teleport while awaiting arrival");
+            Check(visit.Status(20) is {Plugin:"SentinelExchange",Mode:"External",Motion:"Teleporting",Busy:true,
+                Owns:true,Destination:"",Territory:20} && visit.Status(0)==null,
+                "report a supervised external teleport to Hub without destination details");
+            visit.Update(400,20,true);visit.Update(900,33,false);
+            Check(visit.Active && !activity.TryAcquire(),"hold through loading and destination transition");
+            Check(!visit.Update(1400,33,true) && !visit.Active && visit.Status(33)==null && Feature.TravelReleased() && SentinelCore.SentinelActivityLease.CurrentOwner=="",
+                "release promptly on observed arrival");
+            Check(visit.TryStart(33,0,Send) && visit.Update(45000,20,false) && calls==2 && !visit.Active && Feature.TravelReleased(),
+                "uncertain trip times out without replay");
+        }
         Check(!VendorPolicy.Supported(db,good with {Gate="Seasonal event"},seller) &&
             !VendorPolicy.Supported(db,good with {Yield=2},seller) &&
             !VendorPolicy.Supported(db,good with {Hq=true},seller) &&
